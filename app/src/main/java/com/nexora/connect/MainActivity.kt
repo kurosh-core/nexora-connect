@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,7 @@ fun NexoraApp() {
         Tab(R.string.nav_settings, Icons.Filled.Settings)
     )
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    val holder = rememberSaveableStateHolder()
 
     Column(
         modifier = Modifier
@@ -95,11 +97,13 @@ fun NexoraApp() {
             .systemBarsPadding()
     ) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (selected) {
-                0 -> HomeScreen()
-                1 -> PlaceholderScreen(stringResource(R.string.nav_configs), stringResource(R.string.soon_configs))
-                2 -> PlaceholderScreen(stringResource(R.string.nav_speed), stringResource(R.string.soon_speed))
-                else -> SettingsScreen()
+            holder.SaveableStateProvider(selected) {
+                when (selected) {
+                    0 -> HomeScreen()
+                    1 -> ConfigScreen()
+                    2 -> PlaceholderScreen(stringResource(R.string.nav_speed), stringResource(R.string.soon_speed))
+                    else -> SettingsScreen()
+                }
             }
         }
         NavigationBar(containerColor = NX.Navy) {
