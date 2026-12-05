@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="c_enter">کد اختصاصی خود را وارد کنید</string>
+    <string name="c_code_label">کد فعال‌سازی</string>
+    <string name="c_activate">فعال‌سازی</string>
+    <string name="c_hint">کد را از ربات رسمی تلگرام بگیرید.</string>
+    <string name="c_state_active">فعال</string>
+    <string name="c_state_expired">منقضی شده</string>
+    <string name="c_state_revoked">غیرفعال شده</string>
+    <string name="c_state_depleted">حجم تمام شده</string>
+    <string name="c_time">زمان باقی‌مانده</string>
+    <string name="c_data">حجم باقی‌مانده</string>
+    <string name="c_unlimited">نامحدود</string>
+    <string name="c_expires">تاریخ انقضا</string>
+    <string name="c_total_data">حجم کل</string>
+    <string name="c_used_data">مصرف‌شده</string>
+    <string name="c_devices">دستگاه‌ها</string>
+    <string name="c_updated">آخرین به‌روزرسانی</string>
+    <string name="c_remaining">%1$d روز، %2$d ساعت، %3$d دقیقه</string>
+    <string name="c_remove">حذف از این دستگاه</string>
+    <string name="c_remove_title">کانفیگ حذف شود؟</string>
+    <string name="c_remove_msg">یک جای خالی دستگاه برای کد شما آزاد می‌شود. بعداً می‌توانید دوباره فعال کنید.</string>
+    <string name="c_server">آدرس سرور</string>
+    <string name="c_server_note">آدرس HTTPS مربوط به API نکسورا (ورکر کلودفلر).</string>
+    <string name="t_days">روز</string>
+    <string name="t_hours">ساعت</string>
+    <string name="t_minutes">دقیقه</string>
+    <string name="e_invalid_format">قالب کد معتبر نیست.</string>
+    <string name="e_invalid_code">این کد معتبر نیست.</string>
+    <string name="e_revoked">این کد غیرفعال شده است.</string>
+    <string name="e_expired">این کد منقضی شده است.</string>
+    <string name="e_device_limit">این کد روی حداکثر تعداد دستگاه فعال است. اول از یکی از دستگاه‌ها حذفش کنید.</string>
+    <string name="e_rate">تلاش‌های زیاد. بعداً دوباره امتحان کنید.</string>
+    <string name="e_network">اتصال به سرور برقرار نشد. اینترنت را بررسی کنید.</string>
+    <string name="e_not_configured">آدرس سرور تنظیم نشده است.</string>
+    <string name="e_insecure">آدرس سرور باید با https:// شروع شود.</string>
+    <string name="e_other">مشکلی پیش آمد. دوباره امتحان کنید.</string>
+    <string name="e_unauth">این دستگاه دیگر ثبت نیست. دوباره فعال کنید.</string>
+</resources>
