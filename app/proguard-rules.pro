@@ -1,0 +1,4 @@
+-keepattributes *Annotation*
+-dontwarn com.google.zxing.**
+-keep class com.journeyapps.barcodescanner.** { *; }
+-keep class com.nexora.connect.PortraitCaptureActivity { *; }
