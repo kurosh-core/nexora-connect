@@ -13,7 +13,19 @@ import javax.crypto.spec.GCMParameterSpec
 object SecureStore {
     private const val ALIAS = "nexora_aes_key"
 
+    @Volatile
+    private var cached: SecretKey? = null
+
+    @Synchronized
     private fun key(): SecretKey {
+        val cc = cached
+        if (cc != null) return cc
+        val k = buildKey()
+        cached = k
+        return k
+    }
+
+    private fun buildKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore")
         ks.load(null)
         val existing = ks.getKey(ALIAS, null)
