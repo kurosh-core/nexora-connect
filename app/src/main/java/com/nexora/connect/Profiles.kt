@@ -90,7 +90,19 @@ object ProfileStore {
         )
     }
 
+    @Volatile
+    private var cache: List<Profile>? = null
+
+    @Synchronized
     fun load(ctx: Context): List<Profile> {
+        val c = cache
+        if (c != null) return c
+        val r = loadDisk(ctx)
+        cache = r
+        return r
+    }
+
+    private fun loadDisk(ctx: Context): List<Profile> {
         val s = SecureStore.load(ctx, KEY) ?: return emptyList()
         return try {
             val a = JSONArray(s)
@@ -104,6 +116,7 @@ object ProfileStore {
         val a = JSONArray()
         list.forEach { a.put(toJson(it)) }
         SecureStore.save(ctx, KEY, a.toString())
+        cache = list
     }
 
     fun addAll(ctx: Context, items: List<Profile>): List<String> {
