@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEXORA Connect</string>
+    <string name="tagline">آینده را وصل کن.</string>
+    <string name="nav_home">خانه</string>
+    <string name="nav_configs">کانفیگ‌ها</string>
+    <string name="nav_speed">سرعت</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="status_not_configured">پیکربندی نشده</string>
+    <string name="msg_not_configured">هنوز هیچ کانفیگ یا سرور مجازی در دسترس نیست. برای ادامه یک کانفیگ وارد کنید.</string>
+    <string name="btn_connect">اتصال</string>
+    <string name="subscription">اشتراک</string>
+    <string name="guardian">گاردین</string>
+    <string name="not_active">غیرفعال</string>
+    <string name="soon_configs">مدیریت کانفیگ در مرحله‌ی بعد اضافه می‌شود.</string>
+    <string name="soon_speed">تست سرعت در مرحله‌ای بعدی اضافه می‌شود. هیچ نتیجه‌ی جعلی نمایش داده نمی‌شود.</string>
+    <string name="soon_settings">تنظیمات حساب، دستگاه‌ها و زبان در مرحله‌ای بعدی اضافه می‌شود.</string>
+    <string name="version">نسخه 0.1.0</string>
+</resources>
