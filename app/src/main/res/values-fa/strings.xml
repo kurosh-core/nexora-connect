@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NEXORA Connect</string>
-    <string name="tagline">آینده را وصل کن.</string>
+    <string name="tagline">به آینده متصل شو.</string>
     <string name="nav_home">خانه</string>
     <string name="nav_configs">کانفیگ‌ها</string>
     <string name="nav_speed">سرعت</string>
