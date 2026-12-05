@@ -85,6 +85,7 @@ fun ConfigScreen() {
     var renameText by remember { mutableStateOf("") }
     var deleteId by remember { mutableStateOf<String?>(null) }
     var consentFor by remember { mutableStateOf<List<String>?>(null) }
+    var qrId by remember { mutableStateOf<String?>(null) }
 
     val reload: () -> Unit = { profiles = ProfileStore.load(ctx) }
 
@@ -251,6 +252,7 @@ fun ConfigScreen() {
                                 .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                                 .setBeepEnabled(false)
                                 .setOrientationLocked(false)
+                                .setCaptureActivity(PortraitCaptureActivity::class.java)
                                 .setPrompt("")
                         )
                     },
@@ -338,6 +340,7 @@ fun ConfigScreen() {
                     ctx.startActivity(Intent.createChooser(i, null))
                 },
                 onDelete = { deleteId = p.id },
+                onQr = { qrId = p.id },
                 onUp = { ProfileStore.move(ctx, p.id, -1); reload() },
                 onDown = { ProfileStore.move(ctx, p.id, 1); reload() }
             )
@@ -389,6 +392,11 @@ fun ConfigScreen() {
         )
     }
 
+    val qp = profiles.firstOrNull { it.id == qrId }
+    if (qrId != null && qp != null) {
+        QrDialog(qp.name, qp.raw) { qrId = null }
+    }
+
     val cf = consentFor
     if (cf != null) {
         AlertDialog(
@@ -438,6 +446,7 @@ private fun ProfileCard(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    onQr: () -> Unit,
     onUp: () -> Unit,
     onDown: () -> Unit
 ) {
@@ -502,10 +511,13 @@ private fun ProfileCard(
             MiniBtn(stringResource(R.string.cf_copy), NX.Tx, true, onCopy)
         }
         Row(modifier = Modifier.fillMaxWidth()) {
+            MiniBtn("QR", NX.Gold, true, onQr)
             MiniBtn(stringResource(R.string.cf_rename), NX.Tx, true, onRename)
             MiniBtn(stringResource(R.string.cf_share), NX.Tx, true, onShare)
             MiniBtn(stringResource(R.string.cf_delete), NX.Err, true, onDelete)
-            if (showMove) {
+        }
+        if (showMove) {
+            Row(modifier = Modifier.fillMaxWidth()) {
                 MiniBtn(stringResource(R.string.cf_up), NX.Sub, true, onUp)
                 MiniBtn(stringResource(R.string.cf_down), NX.Sub, true, onDown)
             }
