@@ -12,8 +12,18 @@ android {
         applicationId = "com.nexora.connect"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "0.3.0"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/nexora.p12")
+            storePassword = "680321fcfb771dea6d81"
+            keyAlias = "nexora"
+            keyPassword = "680321fcfb771dea6d81"
+            storeType = "pkcs12"
+        }
     }
 
     buildTypes {
