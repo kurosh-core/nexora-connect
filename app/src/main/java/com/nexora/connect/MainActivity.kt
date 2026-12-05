@@ -1,5 +1,6 @@
 package com.nexora.connect
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,35 +39,33 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Bg = Color(0xFF0A0A0F)
-private val Surface2 = Color(0xFF12141C)
-private val Gold = Color(0xFFFFC107)
-private val TextMain = Color(0xFFFFFFFF)
-private val TextSub = Color(0xFF9AA3B2)
-private val Warn = Color(0xFFFFB300)
-
 private val NexoraColors = darkColorScheme(
-    primary = Gold,
+    primary = NX.Gold,
     onPrimary = Color.Black,
-    background = Bg,
-    onBackground = TextMain,
-    surface = Surface2,
-    onSurface = TextMain
+    background = NX.Bg,
+    onBackground = NX.Tx,
+    surface = NX.Navy,
+    onSurface = NX.Tx
 )
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -87,12 +86,12 @@ fun NexoraApp() {
         Tab(R.string.nav_speed, Icons.Filled.Refresh),
         Tab(R.string.nav_settings, Icons.Filled.Settings)
     )
-    var selected by remember { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
+            .background(NX.Bg)
             .systemBarsPadding()
     ) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -100,10 +99,10 @@ fun NexoraApp() {
                 0 -> HomeScreen()
                 1 -> PlaceholderScreen(stringResource(R.string.nav_configs), stringResource(R.string.soon_configs))
                 2 -> PlaceholderScreen(stringResource(R.string.nav_speed), stringResource(R.string.soon_speed))
-                else -> PlaceholderScreen(stringResource(R.string.nav_settings), stringResource(R.string.soon_settings))
+                else -> SettingsScreen()
             }
         }
-        NavigationBar(containerColor = Surface2) {
+        NavigationBar(containerColor = NX.Navy) {
             tabs.forEachIndexed { index, tab ->
                 NavigationBarItem(
                     selected = selected == index,
@@ -112,10 +111,10 @@ fun NexoraApp() {
                     label = { Text(stringResource(tab.labelRes), maxLines = 1) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Color.Black,
-                        selectedTextColor = Gold,
-                        indicatorColor = Gold,
-                        unselectedIconColor = TextSub,
-                        unselectedTextColor = TextSub
+                        selectedTextColor = NX.Gold,
+                        indicatorColor = NX.Gold,
+                        unselectedIconColor = NX.Sub,
+                        unselectedTextColor = NX.Sub
                     )
                 )
             }
@@ -133,20 +132,20 @@ fun HomeScreen() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(16.dp))
-        Text("NEXORA", color = Gold, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.tagline), color = TextSub, fontSize = 13.sp)
+        Text("NEXORA", color = NX.Gold, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.tagline), color = NX.Sub, fontSize = 13.sp)
         Spacer(Modifier.height(36.dp))
 
         Box(
             modifier = Modifier
                 .size(190.dp)
-                .border(BorderStroke(3.dp, Gold.copy(alpha = 0.4f)), CircleShape)
-                .background(Surface2, CircleShape),
+                .border(BorderStroke(3.dp, NX.Gold.copy(alpha = 0.4f)), CircleShape)
+                .background(NX.Navy, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 stringResource(R.string.btn_connect),
-                color = TextSub,
+                color = NX.Sub,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -155,14 +154,14 @@ fun HomeScreen() {
         Spacer(Modifier.height(24.dp))
         Text(
             stringResource(R.string.status_not_configured),
-            color = Warn,
+            color = NX.Warn,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(Modifier.height(8.dp))
         Text(
             stringResource(R.string.msg_not_configured),
-            color = TextSub,
+            color = NX.Sub,
             fontSize = 14.sp,
             textAlign = TextAlign.Center
         )
@@ -179,29 +178,30 @@ fun InfoRow(label: String, value: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Surface2)
+        colors = CardDefaults.cardColors(containerColor = NX.Card)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(label, color = TextMain, fontSize = 15.sp)
-            Text(value, color = TextSub, fontSize = 15.sp)
+            Text(label, color = NX.Tx, fontSize = 15.sp)
+            Text(value, color = NX.Sub, fontSize = 15.sp)
         }
     }
 }
 
 @Composable
 fun PlaceholderScreen(title: String, message: String) {
+    val ctx = LocalContext.current
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(title, color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = NX.Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
-        Text(message, color = TextSub, fontSize = 14.sp, textAlign = TextAlign.Center)
+        Text(message, color = NX.Sub, fontSize = 14.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
-        Text(stringResource(R.string.version), color = TextSub, fontSize = 12.sp)
+        Text(stringResource(R.string.version, appVersion(ctx)), color = NX.Sub, fontSize = 12.sp)
     }
 }
