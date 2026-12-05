@@ -1,0 +1,76 @@
+name: Build Xray engine
+on:
+  push:
+    paths:
+      - ".github/workflows/engine.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Clone libXray
+        run: |
+          git clone --depth 1 https://github.com/XTLS/libXray.git
+          git -C libXray rev-parse HEAD > libxray-commit.txt
+          cat libxray-commit.txt
+      - name: Install gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          gomobile init
+      - name: Build AAR
+        working-directory: libXray
+        run: |
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          echo "NDK=$ANDROID_NDK_HOME"
+          python3 build/main.py android
+          find . -name "*.aar"
+      - name: Collect output and print API
+        run: |
+          mkdir -p out
+          AAR=$(find libXray -name "*.aar" | head -n 1)
+          test -n "$AAR"
+          cp "$AAR" out/libXray.aar
+          sha256sum out/libXray.aar > out/sha256.txt
+          ls -l out/libXray.aar
+          mkdir x
+          cd x
+          unzip -q ../out/libXray.aar
+          unzip -Z1 classes.jar | grep '\.class$' | grep -v '\$' | sed 's/\.class$//' | tr '/' '.' | grep -v '^go\.' > ../classes.txt
+          javap -public -classpath classes.jar $(cat ../classes.txt) > ../out/api.txt
+          find . -name "*.so" > ../out/native.txt
+          cd ..
+          {
+            echo "## libXray engine build"
+            echo "commit: $(cat libxray-commit.txt)"
+            echo
+            echo "### Native libs"
+            cat out/native.txt
+            echo
+            echo "### Public API"
+            echo '```'
+            cat out/api.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libxray-engine
+          path: out/*
+      - name: Publish engine release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete engine --yes --cleanup-tag || true
+          gh release create engine out/libXray.aar --target "${{ github.sha }}" --title "Xray engine build" --notes "libXray commit $(cat libxray-commit.txt)" --prerelease
