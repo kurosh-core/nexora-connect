@@ -46,6 +46,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val appCtx = applicationContext
+        Thread {
+            try {
+                ProfileStore.load(appCtx)
+            } catch (e: Exception) {
+            }
+        }.start()
         setContent {
             MaterialTheme(colorScheme = NexoraColors) {
                 NexoraApp()
