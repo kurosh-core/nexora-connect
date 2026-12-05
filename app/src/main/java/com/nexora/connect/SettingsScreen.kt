@@ -32,10 +32,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 const val TELEGRAM_URL = "https://t.me/NexoraLinkHubBot"
+const val CHANNEL_URL = "https://t.me/NEXORAConnect1"
 
 fun appVersion(ctx: Context): String = try {
     ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
@@ -75,13 +77,18 @@ private fun titleOf(page: String): Int = when (page) {
     "dns" -> R.string.cat_dns
     "language" -> R.string.cat_language
     "help" -> R.string.cat_help
+    "privacy" -> R.string.ab_privacy
+    "terms" -> R.string.ab_terms
     else -> R.string.cat_about
 }
 
 @Composable
 fun SettingsScreen() {
     var page by rememberSaveable { mutableStateOf("") }
-    BackHandler(enabled = page.isNotEmpty()) { page = "" }
+    val goBack: () -> Unit = {
+        page = if (page == "privacy" || page == "terms") "about" else ""
+    }
+    BackHandler(enabled = page.isNotEmpty()) { goBack() }
 
     if (page.isEmpty()) {
         SettingsHome { page = it }
@@ -91,7 +98,7 @@ fun SettingsScreen() {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { page = "" }) {
+                IconButton(onClick = goBack) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.back),
@@ -112,7 +119,9 @@ fun SettingsScreen() {
                     "dns" -> DnsPage()
                     "language" -> LanguagePage()
                     "help" -> HelpPage()
-                    else -> AboutPage()
+                    "privacy" -> LegalPage(R.string.legal_privacy)
+                    "terms" -> LegalPage(R.string.legal_terms)
+                    else -> AboutPage { page = it }
                 }
             }
         }
@@ -277,53 +286,115 @@ private fun LanguagePage() {
 private fun HelpPage() {
     val ctx = LocalContext.current
     val failMsg = stringResource(R.string.h_open_fail)
-    val open = {
-        if (!openUrl(ctx, TELEGRAM_URL)) {
+    val open: (String) -> Unit = { url ->
+        if (!openUrl(ctx, url)) {
             Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show()
         }
     }
     Button(
-        onClick = { open() },
+        onClick = { open(TELEGRAM_URL) },
         modifier = Modifier.fillMaxWidth(),
         colors = ButtonDefaults.buttonColors(containerColor = NX.Gold, contentColor = Color.Black)
     ) {
         Text(stringResource(R.string.h_telegram))
     }
-    NxCard(onClick = { open() }) {
+    NxCard(onClick = { open(TELEGRAM_URL) }) {
         Text(stringResource(R.string.h_contact), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text("@NexoraLinkHubBot", color = NX.Sub, fontSize = 13.sp)
     }
-    NxCard(onClick = { open() }) {
+    NxCard(onClick = { open(CHANNEL_URL) }) {
+        Text(stringResource(R.string.h_channel), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.h_channel_sub), color = NX.Sub, fontSize = 13.sp)
+    }
+    NxCard(onClick = { open(TELEGRAM_URL) }) {
         Text(stringResource(R.string.h_report), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.h_report_sub), color = NX.Sub, fontSize = 13.sp)
+    }
+    NxCard {
+        SectionTitle(stringResource(R.string.faq_title))
+        FaqItem(stringResource(R.string.faq_q1), stringResource(R.string.faq_a1))
+        FaqItem(stringResource(R.string.faq_q2), stringResource(R.string.faq_a2))
+        FaqItem(stringResource(R.string.faq_q3), stringResource(R.string.faq_a3))
+        FaqItem(stringResource(R.string.faq_q4), stringResource(R.string.faq_a4))
+        FaqItem(stringResource(R.string.faq_q5), stringResource(R.string.faq_a5))
+        FaqItem(stringResource(R.string.faq_q6), stringResource(R.string.faq_a6))
+        FaqItem(stringResource(R.string.faq_q7), stringResource(R.string.faq_a7))
+        FaqItem(stringResource(R.string.faq_q8), stringResource(R.string.faq_a8))
     }
 }
 
 @Composable
-private fun AboutPage() {
+private fun FaqItem(q: String, a: String) {
+    var open by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) {
+            Text(q, color = NX.Tx, fontSize = 14.sp, textAlign = TextAlign.Start, modifier = Modifier.weight(1f))
+        }
+        if (open) {
+            Text(
+                a,
+                color = NX.Sub,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LegalPage(textRes: Int) {
+    val text = stringResource(textRes)
+    NxCard {
+        text.split("\n").forEach { line ->
+            if (line.startsWith("# ")) {
+                Spacer(Modifier.height(10.dp))
+                Text(line.removePrefix("# "), color = NX.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            } else if (line.isNotBlank()) {
+                Text(
+                    line,
+                    color = NX.Tx,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutPage(onOpen: (String) -> Unit) {
     val ctx = LocalContext.current
     val failMsg = stringResource(R.string.h_open_fail)
+    val open: (String) -> Unit = { url ->
+        if (!openUrl(ctx, url)) {
+            Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
     NxCard {
         Text("NEXORA CONNECT", color = NX.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("CONNECT THE FUTURE", color = NX.Sub, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.version, appVersion(ctx)), color = NX.Tx, fontSize = 14.sp)
     }
-    NxCard {
-        InfoLine(stringResource(R.string.ab_privacy), stringResource(R.string.ab_not_published))
-        InfoLine(stringResource(R.string.ab_terms), stringResource(R.string.ab_not_published))
+    NxCard(onClick = { onOpen("privacy") }) {
+        Text(stringResource(R.string.ab_privacy), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+    NxCard(onClick = { onOpen("terms") }) {
+        Text(stringResource(R.string.ab_terms), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
     NxCard {
         SectionTitle(stringResource(R.string.ab_licenses))
         Text(stringResource(R.string.ab_licenses_val), color = NX.Sub, fontSize = 13.sp)
     }
-    NxCard(onClick = {
-        if (!openUrl(ctx, TELEGRAM_URL)) {
-            Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show()
-        }
-    }) {
+    NxCard(onClick = { open(TELEGRAM_URL) }) {
         Text(stringResource(R.string.ab_support), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(TELEGRAM_URL, color = NX.Gold, fontSize = 13.sp)
+    }
+    NxCard(onClick = { open(CHANNEL_URL) }) {
+        Text(stringResource(R.string.h_channel), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(CHANNEL_URL, color = NX.Gold, fontSize = 13.sp)
     }
     Text(stringResource(R.string.ab_copyright), color = NX.Sub, fontSize = 12.sp)
 }
