@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="c_enter">Enter your activation code</string>
+    <string name="c_code_label">Activation code</string>
+    <string name="c_activate">Activate</string>
+    <string name="c_hint">Get a code from the official Telegram bot.</string>
+    <string name="c_state_active">Active</string>
+    <string name="c_state_expired">Expired</string>
+    <string name="c_state_revoked">Disabled</string>
+    <string name="c_state_depleted">Data used up</string>
+    <string name="c_time">Time remaining</string>
+    <string name="c_data">Data remaining</string>
+    <string name="c_unlimited">Unlimited</string>
+    <string name="c_expires">Expires on</string>
+    <string name="c_total_data">Total data</string>
+    <string name="c_used_data">Used</string>
+    <string name="c_devices">Devices</string>
+    <string name="c_updated">Last update</string>
+    <string name="c_remaining">%1$d d %2$d h %3$d m</string>
+    <string name="c_remove">Remove from this device</string>
+    <string name="c_remove_title">Remove configuration?</string>
+    <string name="c_remove_msg">This frees one device slot on your code. You can activate it again later.</string>
+    <string name="c_server">Server address</string>
+    <string name="c_server_note">HTTPS address of the NEXORA API (Cloudflare Worker).</string>
+    <string name="t_days">days</string>
+    <string name="t_hours">hours</string>
+    <string name="t_minutes">minutes</string>
+    <string name="e_invalid_format">The code format is not valid.</string>
+    <string name="e_invalid_code">This code is not valid.</string>
+    <string name="e_revoked">This code has been disabled.</string>
+    <string name="e_expired">This code has expired.</string>
+    <string name="e_device_limit">This code is already used on the maximum number of devices. Remove it from one device first.</string>
+    <string name="e_rate">Too many attempts. Try again later.</string>
+    <string name="e_network">Could not reach the server. Check your connection.</string>
+    <string name="e_not_configured">Server address is not set.</string>
+    <string name="e_insecure">The server address must start with https://</string>
+    <string name="e_other">Something went wrong. Try again.</string>
+    <string name="e_unauth">This device is no longer registered. Activate again.</string>
+</resources>
