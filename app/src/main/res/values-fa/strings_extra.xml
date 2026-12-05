@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_too_big">این کانفیگ برای QR بیش از حد بزرگ است. از کپی یا اشتراک استفاده کنید.</string>
+    <string name="qr_close">بستن</string>
+    <string name="h_channel">کانال اخبار و اطلاعیه‌ها</string>
+    <string name="h_channel_sub">کانال رسمی NEXORA در تلگرام</string>
+    <string name="faq_title">سوالات متداول</string>
+    <string name="faq_q1">چطور اشتراک بخرم؟</string>
+    <string name="faq_a1">خرید از طریق ربات رسمی تلگرام NEXORA انجام می‌شود. ربات را از همین صفحه باز کنید و مراحل را دنبال کنید.</string>
+    <string name="faq_q2">چطور کانفیگ اضافه کنم؟</string>
+    <string name="faq_a2">به تب کانفیگ‌ها بروید. لینک یا JSON را بچسبانید، کد QR را اسکن کنید، فایل را باز کنید یا آدرس اشتراک HTTPS را وارد کنید. پیش‌نمایش را بررسی کنید و ذخیره را بزنید.</string>
+    <string name="faq_q3">چه قالب‌هایی پشتیبانی می‌شود؟</string>
+    <string name="faq_a3">لینک‌های vless://‎، vmess://‎، trojan://‎، ss://‎ و socks://‎، فایل‌های JSON مربوط به Xray یا sing-box و آدرس‌های اشتراک HTTPS. گزینه‌های پشتیبانی‌نشده رد می‌شوند و دلیلشان در پیش‌نمایش نوشته می‌شود.</string>
+    <string name="faq_q4">عدد کنار هر کانفیگ چیست؟</string>
+    <string name="faq_a4">زمان اتصال TCP است که مستقیم از گوشی شما تا سرور اندازه‌گیری می‌شود. سرعت اینترنت شما نیست و تأخیر از داخل تونل هم نیست.</string>
+    <string name="faq_q5">موقعیت سرور دقیق است؟</string>
+    <string name="faq_a5">از یک سرویس موقعیت‌یابی IP می‌آید و فقط با اجازه‌ی شما نمایش داده می‌شود. کشور معمولاً درست است ولی شهر فقط تقریبی است.</string>
+    <string name="faq_q6">چرا دکمه‌ی اتصال غیرفعال است؟</string>
+    <string name="faq_a6">موتور اتصال هنوز در حال اضافه شدن به برنامه است. فعلاً می‌توانید کانفیگ‌ها را وارد، مرتب و تست کنید.</string>
+    <string name="faq_q7">کانفیگ من به NEXORA فرستاده می‌شود؟</string>
+    <string name="faq_a7">خیر. کانفیگ‌ها روی گوشی شما می‌مانند و با Android Keystore رمزگذاری می‌شوند.</string>
+    <string name="faq_q8">چطور کانفیگ را به گوشی دیگر بدهم؟</string>
+    <string name="faq_a8">روی کارت کانفیگ دکمه‌ی QR را بزنید و از گوشی دیگر با دکمه‌ی اسکن QR آن را اسکن کنید.</string>
+</resources>
