@@ -7,41 +7,18 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -77,15 +54,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Tab(val labelRes: Int, val icon: ImageVector)
+private data class NavTab(val labelRes: Int, val icon: ImageVector)
 
 @Composable
 fun NexoraApp() {
     val tabs = listOf(
-        Tab(R.string.nav_home, Icons.Filled.Home),
-        Tab(R.string.nav_configs, Icons.Filled.Add),
-        Tab(R.string.nav_speed, Icons.Filled.Refresh),
-        Tab(R.string.nav_settings, Icons.Filled.Settings)
+        NavTab(R.string.nav_home, Icons.Filled.Home),
+        NavTab(R.string.nav_configs, Icons.Filled.Add),
+        NavTab(R.string.nav_settings, Icons.Filled.Settings)
     )
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
@@ -101,7 +77,6 @@ fun NexoraApp() {
                 when (selected) {
                     0 -> HomeScreen()
                     1 -> ConfigScreen()
-                    2 -> PlaceholderScreen(stringResource(R.string.nav_speed), stringResource(R.string.soon_speed))
                     else -> SettingsScreen()
                 }
             }
@@ -128,6 +103,8 @@ fun NexoraApp() {
 
 @Composable
 fun HomeScreen() {
+    val ctx = LocalContext.current
+    val sel = remember { ProfileStore.preferred(ctx) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -138,12 +115,12 @@ fun HomeScreen() {
         Spacer(Modifier.height(16.dp))
         Text("NEXORA", color = NX.Gold, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.tagline), color = NX.Sub, fontSize = 13.sp)
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(32.dp))
 
         Box(
             modifier = Modifier
                 .size(190.dp)
-                .border(BorderStroke(3.dp, NX.Gold.copy(alpha = 0.4f)), CircleShape)
+                .border(BorderStroke(3.dp, NX.Border), CircleShape)
                 .background(NX.Navy, CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -155,57 +132,32 @@ fun HomeScreen() {
             )
         }
 
-        Spacer(Modifier.height(24.dp))
-        Text(
-            stringResource(R.string.status_not_configured),
-            color = NX.Warn,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Spacer(Modifier.height(20.dp))
+        Text(stringResource(R.string.h_status_disc), color = NX.Tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.msg_not_configured),
-            color = NX.Sub,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(28.dp))
 
-        InfoRow(stringResource(R.string.subscription), stringResource(R.string.not_active))
-        Spacer(Modifier.height(10.dp))
-        InfoRow(stringResource(R.string.guardian), stringResource(R.string.not_active))
-    }
-}
-
-@Composable
-fun InfoRow(label: String, value: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = NX.Card)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(label, color = NX.Tx, fontSize = 15.sp)
-            Text(value, color = NX.Sub, fontSize = 15.sp)
+        if (sel == null) {
+            Text(
+                stringResource(R.string.h_choose),
+                color = NX.Sub,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center
+            )
+        } else {
+            NxCard {
+                Text(stringResource(R.string.h_selected), color = NX.Sub, fontSize = 12.sp)
+                Text(sel.name, color = NX.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                if (sel.host.isNotEmpty()) {
+                    Text(sel.protocol.uppercase() + "   " + sel.host + ":" + sel.port, color = NX.Sub, fontSize = 12.sp)
+                }
+                val g = sel.geo
+                if (g != null) {
+                    Text(g.flag + " " + g.country, color = NX.Tx, fontSize = 14.sp)
+                }
+            }
         }
-    }
-}
 
-@Composable
-fun PlaceholderScreen(title: String, message: String) {
-    val ctx = LocalContext.current
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(title, color = NX.Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        Text(message, color = NX.Sub, fontSize = 14.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(24.dp))
-        Text(stringResource(R.string.version, appVersion(ctx)), color = NX.Sub, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        Note(stringResource(R.string.h_engine_note), NX.Gold)
     }
 }
