@@ -317,7 +317,7 @@ private fun HelpPage() {
         FaqItem(stringResource(R.string.faq_q3), stringResource(R.string.faq_a3))
         FaqItem(stringResource(R.string.faq_q4), stringResource(R.string.faq_a4))
         FaqItem(stringResource(R.string.faq_q5), stringResource(R.string.faq_a5))
-        FaqItem(stringResource(R.string.faq_q6), stringResource(R.string.faq_a6))
+        FaqItem(stringResource(R.string.faq_q6b), stringResource(R.string.faq_a6b))
         FaqItem(stringResource(R.string.faq_q7), stringResource(R.string.faq_a7))
         FaqItem(stringResource(R.string.faq_q8), stringResource(R.string.faq_a8))
     }
@@ -386,7 +386,7 @@ private fun AboutPage(onOpen: (String) -> Unit) {
     }
     NxCard {
         SectionTitle(stringResource(R.string.ab_licenses))
-        Text(stringResource(R.string.ab_licenses_val), color = NX.Sub, fontSize = 13.sp)
+        Text(stringResource(R.string.ab_licenses_val2), color = NX.Sub, fontSize = 13.sp)
     }
     NxCard(onClick = { open(TELEGRAM_URL) }) {
         Text(stringResource(R.string.ab_support), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
