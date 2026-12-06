@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="st_disconnected">DISCONNECTED</string>
+    <string name="st_connecting">CONNECTING</string>
+    <string name="st_connected">CONNECTED</string>
+    <string name="st_reconnecting">RECONNECTING</string>
+    <string name="st_error">ERROR</string>
+    <string name="v_disconnect">DISCONNECT</string>
+    <string name="v_server">Server</string>
+    <string name="v_duration">Duration</string>
+    <string name="v_ping">Ping (through tunnel)</string>
+    <string name="v_ping_detail">min %1$d / max %2$d ms, loss %3$d%%</string>
+    <string name="v_down">Download</string>
+    <string name="v_up">Upload</string>
+    <string name="v_total_down">Total received</string>
+    <string name="v_total_up">Total sent</string>
+    <string name="ve_no_profile">Select a configuration first.</string>
+    <string name="ve_singbox">sing-box JSON is not supported by the engine. Use a link or Xray JSON.</string>
+    <string name="ve_convert">The engine could not use this configuration.</string>
+    <string name="ve_vmess">This legacy vmess:// link is not supported by the engine. Ask your provider for a VLESS or VMess AEAD link.</string>
+    <string name="ve_tun">Could not create the VPN interface. Check the VPN permission.</string>
+    <string name="ve_engine">The engine failed to start.</string>
+    <string name="ve_no_traffic">The tunnel started but no traffic passed through it. The server may be down or the configuration may be wrong.</string>
+    <string name="ve_revoked">VPN permission was revoked or another VPN took over.</string>
+    <string name="ve_other">Connection failed.</string>
+    <string name="nt_connecting">Connecting...</string>
+    <string name="nt_connected">Connected: %1$s</string>
+    <string name="nt_reconnecting">Reconnecting...</string>
+    <string name="faq_q6b">Why does the connection fail?</string>
+    <string name="faq_a6b">Check that the configuration is valid and the server is reachable (use Test on the Configs tab). Legacy vmess:// links and sing-box JSON are not supported by the engine.</string>
+    <string name="ab_licenses_val2">Jetpack Compose, Material 3 and ZXing (Apache License 2.0). Xray-core (MPL-2.0). libXray (MIT).</string>
+</resources>
