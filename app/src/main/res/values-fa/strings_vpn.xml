@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="st_disconnected">قطع</string>
+    <string name="st_connecting">در حال اتصال</string>
+    <string name="st_connected">متصل</string>
+    <string name="st_reconnecting">اتصال مجدد</string>
+    <string name="st_error">خطا</string>
+    <string name="v_disconnect">قطع اتصال</string>
+    <string name="v_server">سرور</string>
+    <string name="v_duration">مدت اتصال</string>
+    <string name="v_ping">پینگ (از داخل تونل)</string>
+    <string name="v_ping_detail">کمینه %1$d / بیشینه %2$d میلی‌ثانیه، از دست رفتن %3$d%%</string>
+    <string name="v_down">دریافت</string>
+    <string name="v_up">ارسال</string>
+    <string name="v_total_down">مجموع دریافتی</string>
+    <string name="v_total_up">مجموع ارسالی</string>
+    <string name="ve_no_profile">اول یک کانفیگ انتخاب کنید.</string>
+    <string name="ve_singbox">JSON ی sing-box توسط موتور پشتیبانی نمی‌شود. از لینک یا JSON ی Xray استفاده کنید.</string>
+    <string name="ve_convert">موتور نتوانست از این کانفیگ استفاده کند.</string>
+    <string name="ve_vmess">این لینک قدیمی vmess:// توسط موتور پشتیبانی نمی‌شود. از ارائه‌دهنده‌تان لینک VLESS یا VMess AEAD بخواهید.</string>
+    <string name="ve_tun">ساخت رابط VPN انجام نشد. مجوز VPN را بررسی کنید.</string>
+    <string name="ve_engine">موتور شروع به کار نکرد.</string>
+    <string name="ve_no_traffic">تونل شروع شد ولی ترافیکی از آن عبور نکرد. ممکن است سرور از کار افتاده یا کانفیگ اشتباه باشد.</string>
+    <string name="ve_revoked">مجوز VPN لغو شد یا VPN دیگری جایگزین شد.</string>
+    <string name="ve_other">اتصال ناموفق بود.</string>
+    <string name="nt_connecting">در حال اتصال...</string>
+    <string name="nt_connected">متصل: %1$s</string>
+    <string name="nt_reconnecting">در حال اتصال مجدد...</string>
+    <string name="faq_q6b">چرا اتصال برقرار نمی‌شود؟</string>
+    <string name="faq_a6b">بررسی کنید کانفیگ معتبر باشد و سرور در دسترس باشد (از دکمه‌ی تست در تب کانفیگ‌ها استفاده کنید). لینک‌های قدیمی vmess:// و JSON ی sing-box توسط موتور پشتیبانی نمی‌شوند.</string>
+    <string name="ab_licenses_val2">Jetpack Compose، Material 3 و ZXing (مجوز Apache 2.0). Xray-core (مجوز MPL-2.0). libXray (مجوز MIT).</string>
+</resources>
