@@ -2,3 +2,8 @@
 -dontwarn com.google.zxing.**
 -keep class com.journeyapps.barcodescanner.** { *; }
 -keep class com.nexora.connect.PortraitCaptureActivity { *; }
+-keep class go.** { *; }
+-keep class libXray.** { *; }
+-keep class * implements libXray.DialerController { *; }
+-keep class * implements libXray.ProcessFinder { *; }
+-dontwarn go.**
