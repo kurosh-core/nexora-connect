@@ -14,6 +14,8 @@ data class ProbeResult(val avgMs: Int, val minMs: Int, val maxMs: Int, val lossP
 object XrayEngine {
     private const val API_VERSION = 3
 
+    val DOH_SERVERS = listOf("https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query")
+
     private val LAN = listOf(
         "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
         "169.254.0.0/16", "fc00::/7", "fe80::/10"
@@ -34,7 +36,6 @@ object XrayEngine {
         }
     }
 
-    // Converts a share link (or Xray JSON) into the first Xray outbound.
     fun convertToOutbound(raw: String): Pair<JSONObject?, String> {
         val r = call("convertShareLinksToXrayJson", JSONObject().put("text", raw))
         if (!r.ok) return Pair(null, r.error)
@@ -44,15 +45,46 @@ object XrayEngine {
         return Pair(outs.getJSONObject(0), "")
     }
 
-    fun buildConfig(outboundJson: String, tunFd: Int, metricsPort: Int): String {
+    fun serverAddress(outbound: JSONObject): String? {
+        val s = outbound.optJSONObject("settings") ?: return null
+        val node = s.optJSONArray("vnext")?.optJSONObject(0)
+            ?: s.optJSONArray("servers")?.optJSONObject(0)
+            ?: s
+        val a = node.optString("address", "")
+        return if (a.isEmpty()) null else a
+    }
+
+    fun buildConfig(
+        outboundJson: String,
+        tunFd: Int,
+        metricsPort: Int,
+        dnsServers: List<String>,
+        hosts: JSONObject?,
+        mtu: Int
+    ): String {
         val outbound = JSONObject(outboundJson)
         outbound.put("tag", "proxy")
 
         val lan = JSONArray()
         for (c in LAN) lan.put(c)
+
         val rules = JSONArray()
+            // DNS from apps is answered by the engine itself (through the tunnel).
+            .put(
+                JSONObject().put("type", "field")
+                    .put("inboundTag", JSONArray().put("tun-in"))
+                    .put("port", "53").put("network", "tcp,udp").put("outboundTag", "dns-out")
+            )
+            // QUIC is blocked so apps fall back to TCP quickly.
+            .put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
             .put(JSONObject().put("type", "field").put("ip", lan).put("outboundTag", "direct"))
+            // IPv6 is not tunneled: block it so nothing leaks and apps use IPv4.
             .put(JSONObject().put("type", "field").put("ip", JSONArray().put("::/0")).put("outboundTag", "block"))
+
+        val dnsArr = JSONArray()
+        for (d in dnsServers) dnsArr.put(d)
+        val dns = JSONObject().put("servers", dnsArr).put("queryStrategy", "UseIPv4")
+        if (hosts != null && hosts.length() > 0) dns.put("hosts", hosts)
 
         val cfg = JSONObject()
         cfg.put("log", JSONObject().put("loglevel", "warning").put("access", "none"))
@@ -70,6 +102,7 @@ object XrayEngine {
             )
         )
         cfg.put("metrics", JSONObject().put("listen", "127.0.0.1:" + metricsPort))
+        cfg.put("dns", dns)
         cfg.put(
             "inbounds",
             JSONArray().put(
@@ -77,7 +110,7 @@ object XrayEngine {
                     .put("tag", "tun-in")
                     .put("port", 0)
                     .put("protocol", "tun")
-                    .put("settings", JSONObject().put("name", "xray0").put("mtu", 1500))
+                    .put("settings", JSONObject().put("name", "xray0").put("mtu", mtu))
             )
         )
         cfg.put(
@@ -86,6 +119,7 @@ object XrayEngine {
                 .put(outbound)
                 .put(JSONObject().put("tag", "direct").put("protocol", "freedom"))
                 .put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
+                .put(JSONObject().put("tag", "dns-out").put("protocol", "dns"))
         )
         cfg.put("routing", JSONObject().put("domainStrategy", "AsIs").put("rules", rules))
         return cfg.toString()
@@ -151,7 +185,6 @@ object TunnelProbe {
         }
     }
 
-    // First request proves traffic passes (and warms the connection). The next ones are timed.
     fun measure(samples: Int): ProbeResult? {
         var url: String? = null
         for (u in URLS) {
