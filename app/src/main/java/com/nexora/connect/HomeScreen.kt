@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private fun startVpn(ctx: Context, profileId: String) {
     val i = Intent(ctx, NexoraVpnService::class.java)
@@ -75,11 +76,23 @@ fun HomeScreen() {
     var exitBusy by remember { mutableStateOf(false) }
     var exitFail by remember { mutableStateOf(false) }
     var pinging by remember { mutableStateOf(false) }
+    var speed by remember { mutableStateOf<Double?>(null) }
+    var speedBusy by remember { mutableStateOf(false) }
+    var speedFail by remember { mutableStateOf(false) }
 
+    // When connected and location lookups are allowed, the real exit country is verified automatically.
     LaunchedEffect(st.status) {
         if (st.status != VpnStatus.CONNECTED) {
             exit = null
             exitFail = false
+            speed = null
+            speedFail = false
+        } else if (Prefs.getString(ctx, "geo_consent", "") == "yes") {
+            val g = Net.exitInfo()
+            if (g != null) {
+                exit = g
+                if (st.profileId.isNotEmpty()) ProfileStore.update(ctx, st.profileId) { it.copy(geo = g) }
+            }
         }
     }
     LaunchedEffect(st.status) {
@@ -116,7 +129,11 @@ fun HomeScreen() {
 
     val onTap: () -> Unit = {
         when (st.status) {
-            VpnStatus.CONNECTED, VpnStatus.CONNECTING, VpnStatus.RECONNECTING -> stopVpn(ctx)
+            VpnStatus.CONNECTED, VpnStatus.CONNECTING, VpnStatus.RECONNECTING -> {
+                // instant feedback; the service finishes the real shutdown and then reports DISCONNECTED
+                VpnState.update { it.copy(status = VpnStatus.DISCONNECTING, downBps = 0L, upBps = 0L) }
+                stopVpn(ctx)
+            }
             VpnStatus.DISCONNECTING -> { }
             else -> {
                 if (sel != null) {
@@ -157,6 +174,7 @@ fun HomeScreen() {
         Triple(TrafficStore.sumDays(ctx, 1), TrafficStore.sumDays(ctx, 7), TrafficStore.sumMonth(ctx))
     }
     val exitFailText = stringResource(R.string.hm_exit_fail)
+    val speedFailText = stringResource(R.string.hm_speed_fail)
 
     Column(
         modifier = Modifier
@@ -191,22 +209,28 @@ fun HomeScreen() {
         }
 
         if (showDash) {
+            val shownGeo = exit ?: active?.geo
             NxCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (shownGeo != null && shownGeo.code.isNotEmpty()) {
+                        FlagBadge(shownGeo.code, shownGeo.flag, 28)
+                        Spacer(Modifier.width(10.dp))
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(st.profileName, color = NX.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         val ip = active?.geo?.ip ?: active?.host ?: ""
                         if (ip.isNotEmpty()) {
                             Text(
-                                stringResource(R.string.hm_server_ip) + ": " + maskHost(ip),
+                                stringResource(R.string.hm_server_ip) + ": " + ip,
                                 color = NX.Sub,
                                 fontSize = 12.sp,
                                 maxLines = 1
                             )
                         }
+                        if (shownGeo != null) {
+                            Text(shownGeo.country, color = NX.Sub, fontSize = 12.sp, maxLines = 1)
+                        }
                     }
-                    val g = active?.geo
-                    if (g != null && g.flag.isNotEmpty()) Text(g.flag, fontSize = 26.sp)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
@@ -264,11 +288,45 @@ fun HomeScreen() {
                         modifier = Modifier.weight(1f)
                     ) { Text(stringResource(R.string.hm_exit_btn), maxLines = 1, fontSize = 12.sp) }
                 }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (!speedBusy) {
+                            speedBusy = true
+                            speedFail = false
+                            speed = null
+                            scope.launch {
+                                val s = Net.downloadSpeedMbps()
+                                speed = s
+                                speedFail = s == null
+                                speedBusy = false
+                            }
+                        }
+                    },
+                    enabled = isConnected && !speedBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (speedBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NX.Gold, strokeWidth = 2.dp)
+                    } else {
+                        Text(stringResource(R.string.hm_speed_btn), maxLines = 1, fontSize = 12.sp)
+                    }
+                }
+                val sp = speed
+                if (sp != null) {
+                    InfoLine(
+                        stringResource(R.string.v_down),
+                        stringResource(R.string.hm_speed_result, String.format(Locale.US, "%.1f", sp)),
+                        NX.Ok
+                    )
+                } else if (speedFail) {
+                    Text(speedFailText, color = NX.Err, fontSize = 12.sp)
+                }
                 val ex = exit
                 if (ex != null) {
                     InfoLine(
                         stringResource(R.string.hm_exit),
-                        ex.flag + " " + maskHost(ex.ip),
+                        ex.flag + " " + ex.ip,
                         NX.Tx
                     )
                 } else if (exitFail) {
@@ -285,13 +343,16 @@ fun HomeScreen() {
         } else if (sel != null) {
             NxCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val g = sel.geo
+                    if (g != null && g.code.isNotEmpty()) {
+                        FlagBadge(g.code, g.flag, 28)
+                        Spacer(Modifier.width(10.dp))
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.h_selected), color = NX.Sub, fontSize = 11.sp)
                         Text(sel.name, color = NX.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(ConfigParser.badge(sel), color = NX.Sub, fontSize = 12.sp)
                     }
-                    val g = sel.geo
-                    if (g != null && g.flag.isNotEmpty()) Text(g.flag, fontSize = 26.sp)
                 }
             }
         }
