@@ -275,6 +275,14 @@ fun ConfigScreen() {
         }
     }
 
+    // Configs that have no country yet get their flag automatically (only if lookups were allowed).
+    LaunchedEffect(Unit) {
+        if (Prefs.getString(ctx, "geo_consent", "") == "yes") {
+            val missing = profiles.filter { it.geo == null && it.host.isNotEmpty() }.map { it.id }.take(20)
+            if (missing.isNotEmpty()) geoRun(missing)
+        }
+    }
+
     val q = query.trim().lowercase()
     val filtered = if (q.isEmpty()) profiles else profiles.filter { p ->
         p.name.lowercase().contains(q) || p.host.lowercase().contains(q) ||
@@ -323,7 +331,7 @@ fun ConfigScreen() {
                 pending.take(20).forEach { r ->
                     when (r) {
                         is ParseResult.Ok -> Text(
-                            r.p.name + "  " + r.p.protocol.uppercase() + "  " + maskHost(r.p.host) + ":" + r.p.port,
+                            r.p.name + "  " + r.p.protocol.uppercase() + "  " + r.p.host + ":" + r.p.port,
                             color = NX.Ok, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp)
                         )
                         is ParseResult.Err -> Text(
@@ -555,7 +563,7 @@ fun ConfigScreen() {
                     val g = detP.geo
                     if (g != null) {
                         InfoLine(stringResource(R.string.cf_location), g.flag + " " + g.country, NX.Tx)
-                        InfoLine(stringResource(R.string.hm_server_ip), maskHost(g.ip), NX.Tx)
+                        InfoLine(stringResource(R.string.hm_server_ip), g.ip, NX.Tx)
                     }
                     val l = detP.latency
                     if (l != null && l.state == "ok") {
@@ -589,7 +597,7 @@ fun ConfigScreen() {
         AlertDialog(
             onDismissRequest = { consentFor = null },
             title = { Text(stringResource(R.string.cf_consent_title)) },
-            text = { Text(stringResource(R.string.cf_consent_msg)) },
+            text = { Text(stringResource(R.string.cf_consent_msg2)) },
             confirmButton = {
                 TextButton(onClick = {
                     Prefs.putString(ctx, "geo_consent", "yes")
@@ -693,7 +701,7 @@ private fun ProfileCard(
         l != null && l.state == "ok" -> l.avgMs.toString() + " ms"
         else -> "-"
     }
-    val ipText = maskHost(g?.ip ?: p.host)
+    val ipText = g?.ip ?: p.host
 
     Card(
         modifier = Modifier
@@ -706,8 +714,8 @@ private fun ProfileCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (g != null && g.flag.isNotEmpty()) {
-                    Text(g.flag, fontSize = 28.sp)
+                if (g != null && g.code.isNotEmpty()) {
+                    FlagBadge(g.code, g.flag, 28)
                     Spacer(Modifier.width(10.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
