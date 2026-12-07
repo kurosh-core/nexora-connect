@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -62,6 +64,8 @@ fun QrDialog(name: String, raw: String, onClose: () -> Unit) {
                 } else {
                     Text(stringResource(R.string.qr_too_big), color = NX.Err, fontSize = 13.sp)
                 }
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.cf_qr_warn), color = NX.Warn, fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.qr_close)) } }
