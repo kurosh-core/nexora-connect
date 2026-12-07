@@ -13,6 +13,7 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,11 +21,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import libXray.DialerController
 import libXray.LibXray
+import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.InetAddress
 
 class NexoraVpnService : VpnService() {
 
@@ -34,6 +37,7 @@ class NexoraVpnService : VpnService() {
         const val EXTRA_PROFILE = "profile_id"
         private const val CHANNEL = "nexora_vpn"
         private const val NOTIF_ID = 1001
+        private const val MTU = 1400
     }
 
     private class Protector(private val svc: VpnService) : DialerController {
@@ -52,9 +56,19 @@ class NexoraVpnService : VpnService() {
     private var session: Job? = null
     private var netCb: ConnectivityManager.NetworkCallback? = null
     private var protector: Protector? = null
+    private var tunPfd: ParcelFileDescriptor? = null
+    private var hosts: JSONObject? = null
+    private var pendDown = 0L
+    private var pendUp = 0L
 
     @Volatile
     private var kick = false
+
+    @Volatile
+    private var stopping = false
+
+    @Volatile
+    private var tornDown = false
 
     @Volatile
     private var metricsPort = 0
@@ -73,6 +87,8 @@ class NexoraVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
+                stopping = false
+                tornDown = false
                 val id = intent?.getStringExtra(EXTRA_PROFILE) ?: ""
                 startForegroundSafe(getString(R.string.nt_connecting))
                 session?.cancel()
@@ -92,6 +108,8 @@ class NexoraVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        LogStore.w("VPN permission was revoked")
+        stopping = true
         VpnState.update { VpnUiState(status = VpnStatus.ERROR, errorKey = "revoked") }
         session?.cancel()
         scope.launch {
@@ -103,8 +121,13 @@ class NexoraVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        stopping = true
         session?.cancel()
-        Thread { teardown() }.start()
+        Thread {
+            teardown()
+            VpnState.update { if (it.status == VpnStatus.ERROR) it else VpnUiState() }
+            LogStore.i("Service stopped")
+        }.start()
         super.onDestroy()
     }
 
@@ -112,6 +135,7 @@ class NexoraVpnService : VpnService() {
 
     private suspend fun runSession(profileId: String) {
         VpnState.update { VpnUiState(status = VpnStatus.CONNECTING, profileId = profileId) }
+        LogStore.i("Connecting")
         val profile = ProfileStore.load(applicationContext).firstOrNull { it.id == profileId }
         if (profile == null) {
             fail("no_profile", "")
@@ -119,6 +143,7 @@ class NexoraVpnService : VpnService() {
         }
         currentName = profile.name
         VpnState.update { it.copy(profileName = profile.name) }
+        LogStore.i("Configuration selected: " + profile.protocol.uppercase())
         if (profile.format == "singbox-json") {
             fail("unsupported_singbox", "")
             return
@@ -130,17 +155,21 @@ class NexoraVpnService : VpnService() {
             fail(if (profile.protocol == "vmess") "vmess_legacy" else "convert_failed", conv.second)
             return
         }
+        LogStore.i("Configuration validated")
         val outboundJson = outbound.toString()
+        hosts = resolveHosts(outbound)
 
+        LogStore.i("Engine starting")
         val err = startEngine(outboundJson)
         if (err != null) {
             fail(err.key, err.detail)
             return
         }
         if (!verifyAndMarkConnected()) {
-            fail("no_traffic", "")
+            if (!stopping) fail("no_traffic", "")
             return
         }
+        LogStore.i("Tunnel established and traffic verified")
         registerNetCb()
 
         var baseDown = 0L
@@ -148,11 +177,14 @@ class NexoraVpnService : VpnService() {
         var lastDown = 0L
         var lastUp = 0L
         var lastT = System.nanoTime()
-        var tick = 0
+        var lastProbeAt = SystemClock.elapsedRealtime()
+        var lastFlush = lastProbeAt
+        var downAtProbe = 0L
         var fails = 0
 
         while (true) {
-            delay(1000)
+            delay(if (AppVisibility.visible) 1000L else 5000L)
+            if (stopping) return
             val s = XrayEngine.readStats(metricsPort)
             val nowT = System.nanoTime()
             if (s != null) {
@@ -161,6 +193,7 @@ class NexoraVpnService : VpnService() {
                 val du = (s[1] - lastUp).coerceAtLeast(0L)
                 lastDown = s[0]
                 lastUp = s[1]
+                addPending(dd, du)
                 val totalDown = baseDown + s[0]
                 val totalUp = baseUp + s[1]
                 VpnState.update {
@@ -173,50 +206,77 @@ class NexoraVpnService : VpnService() {
                 }
             }
             lastT = nowT
-            tick++
+
+            val nowMs = SystemClock.elapsedRealtime()
+            if (nowMs - lastFlush >= 15000L) {
+                flushTraffic()
+                lastFlush = nowMs
+            }
 
             val wasKick = kick
-            if (wasKick || tick % 15 == 0) {
+            if (wasKick || nowMs - lastProbeAt >= 30000L) {
                 kick = false
-                val p = TunnelProbe.measure(3)
-                if (p != null) {
+                lastProbeAt = nowMs
+                val flowing = lastDown > downAtProbe
+                downAtProbe = lastDown
+                if (flowing && !wasKick) {
                     fails = 0
-                    VpnState.update {
-                        it.copy(pingMs = p.avgMs, pingMinMs = p.minMs, pingMaxMs = p.maxMs, pingLossPct = p.lossPct)
-                    }
                 } else {
-                    fails++
-                }
-                if (p == null && (wasKick || fails >= 2)) {
-                    baseDown += lastDown
-                    baseUp += lastUp
-                    lastDown = 0L
-                    lastUp = 0L
-                    if (!reconnect(outboundJson)) return
-                    fails = 0
-                    lastT = System.nanoTime()
+                    val p = TunnelProbe.measure(2)
+                    if (p != null) {
+                        fails = 0
+                        VpnState.update {
+                            it.copy(pingMs = p.avgMs, pingMinMs = p.minMs, pingMaxMs = p.maxMs, pingLossPct = p.lossPct)
+                        }
+                    } else {
+                        fails++
+                        LogStore.w("Connectivity check failed (" + fails + ")")
+                        if (wasKick || fails >= 3) {
+                            if (!Prefs.getBool(applicationContext, "auto_reconnect", true)) {
+                                fail("no_traffic", "")
+                                return
+                            }
+                            baseDown += lastDown
+                            baseUp += lastUp
+                            lastDown = 0L
+                            lastUp = 0L
+                            downAtProbe = 0L
+                            if (!reconnect(outboundJson)) return
+                            fails = 0
+                            lastT = System.nanoTime()
+                            lastProbeAt = SystemClock.elapsedRealtime()
+                        }
+                    }
                 }
             }
         }
     }
 
     private suspend fun reconnect(outboundJson: String): Boolean {
+        LogStore.w("Reconnection started")
         VpnState.update { it.copy(status = VpnStatus.RECONNECTING, downBps = 0L, upBps = 0L) }
         updateNotification(getString(R.string.nt_reconnecting))
         var attempt = 0
         while (attempt < 3) {
+            if (stopping) return false
             attempt++
             stopEngineOnly()
             delay(1000L * attempt)
+            if (stopping) return false
             val err = startEngine(outboundJson)
-            if (err == null && verifyAndMarkConnected()) return true
+            if (err == null && verifyAndMarkConnected()) {
+                LogStore.i("Reconnected")
+                return true
+            }
+            LogStore.w("Reconnect attempt " + attempt + " failed")
         }
-        fail("no_traffic", "")
+        if (!stopping) fail("no_traffic", "")
         return false
     }
 
     private fun verifyAndMarkConnected(): Boolean {
         val m = TunnelProbe.measure(4) ?: return false
+        if (stopping) return false
         VpnState.update {
             it.copy(
                 status = VpnStatus.CONNECTED,
@@ -235,12 +295,24 @@ class NexoraVpnService : VpnService() {
 
     // ---------- engine ----------
 
+    private fun resolveHosts(outbound: JSONObject): JSONObject? {
+        val addr = XrayEngine.serverAddress(outbound) ?: return null
+        if (addr.contains(":") || Regex("^[0-9.]+$").matches(addr)) return null
+        return try {
+            val ip = InetAddress.getAllByName(addr).firstOrNull { it is Inet4Address }?.hostAddress
+            if (ip == null) null else JSONObject().put(addr, ip)
+        } catch (e: Exception) {
+            LogStore.w("Server name could not be resolved before connecting")
+            null
+        }
+    }
+
     private suspend fun startEngine(outboundJson: String): StartErr? {
         val dns = dnsList()
 
         val b = Builder()
         b.setSession(getString(R.string.app_name))
-        b.setMtu(1500)
+        b.setMtu(MTU)
         b.addAddress("172.19.0.1", 30)
         b.addRoute("0.0.0.0", 0)
         try {
@@ -257,8 +329,21 @@ class NexoraVpnService : VpnService() {
             null
         }
         if (pfd == null) return StartErr("tun_failed", "")
-        // Xray takes ownership of the descriptor.
-        val fd = pfd.detachFd()
+        // We keep our own reference so we can always close the interface; Xray gets a duplicate.
+        val old = tunPfd
+        tunPfd = pfd
+        try { old?.close() } catch (e: Exception) { }
+        val dup: ParcelFileDescriptor? = try {
+            ParcelFileDescriptor.dup(pfd.fileDescriptor)
+        } catch (e: Exception) {
+            null
+        }
+        if (dup == null) {
+            closeTun()
+            return StartErr("tun_failed", "dup")
+        }
+        val fd = dup.detachFd()
+        LogStore.i("TUN interface created")
 
         val pr = protector ?: Protector(this).also { protector = it }
         try {
@@ -272,10 +357,11 @@ class NexoraVpnService : VpnService() {
             LibXray.setDNS(pr, dnsEndpoint(dns.first()))
         } catch (e: Throwable) {
         }
+        LogStore.i("DNS initialized (" + Prefs.getString(applicationContext, "dns_mode", "auto") + ")")
 
         metricsPort = XrayEngine.freePort()
         val cfg = try {
-            XrayEngine.buildConfig(outboundJson, fd, metricsPort)
+            XrayEngine.buildConfig(outboundJson, fd, metricsPort, xrayDnsList(), hosts, MTU)
         } catch (e: Exception) {
             closeFd(fd)
             return StartErr("convert_failed", "config")
@@ -295,12 +381,14 @@ class NexoraVpnService : VpnService() {
             val r = job.await()
             if (!r.ok) {
                 closeFd(fd)
+                LogStore.e("Engine error: " + r.error)
                 return StartErr("engine_failed", r.error)
             }
             up = XrayEngine.isRunning()
         }
         if (!up) {
             XrayEngine.stop()
+            LogStore.e("Engine did not start")
             return StartErr("engine_failed", "not_running")
         }
         return null
@@ -308,14 +396,32 @@ class NexoraVpnService : VpnService() {
 
     private fun closeFd(fd: Int) {
         try { ParcelFileDescriptor.adoptFd(fd).close() } catch (e: Exception) { }
+        closeTun()
+    }
+
+    private fun closeTun() {
+        try { tunPfd?.close() } catch (e: Exception) { }
+        tunPfd = null
     }
 
     private fun stopEngineOnly() {
-        try { XrayEngine.stop() } catch (e: Throwable) { }
+        val t = Thread {
+            try {
+                val r = XrayEngine.stop()
+                if (!r.ok) LogStore.w("Engine stop reported: " + r.error)
+            } catch (e: Throwable) {
+            }
+        }
+        t.start()
+        t.join(6000)
+        if (t.isAlive) LogStore.e("Engine shutdown timed out")
         try { LibXray.resetDNS() } catch (e: Throwable) { }
     }
 
     private fun teardown() {
+        if (tornDown) return
+        tornDown = true
+        flushTraffic()
         try {
             val cb = netCb
             if (cb != null) {
@@ -325,8 +431,26 @@ class NexoraVpnService : VpnService() {
         }
         netCb = null
         stopEngineOnly()
+        closeTun()
+        LogStore.i("Engine stopped and TUN closed")
     }
 
+    @Synchronized
+    private fun addPending(d: Long, u: Long) {
+        pendDown += d
+        pendUp += u
+    }
+
+    @Synchronized
+    private fun flushTraffic() {
+        if (pendDown > 0L || pendUp > 0L) {
+            TrafficStore.add(applicationContext, pendDown, pendUp)
+            pendDown = 0L
+            pendUp = 0L
+        }
+    }
+
+    // Addresses advertised to apps by the VPN interface (all DNS from apps is answered by the engine).
     private fun dnsList(): List<String> {
         val ctx = applicationContext
         val mode = Prefs.getString(ctx, "dns_mode", "auto")
@@ -336,15 +460,36 @@ class NexoraVpnService : VpnService() {
             if (l.isNotEmpty()) return l
         }
         if (mode == "system") {
-            try {
-                val cm = getSystemService(ConnectivityManager::class.java)
-                val lp = cm.getLinkProperties(cm.activeNetwork)
-                val l = lp?.dnsServers?.mapNotNull { it.hostAddress }?.filter { !it.contains(":") } ?: emptyList()
-                if (l.isNotEmpty()) return l.take(2)
-            } catch (e: Exception) {
-            }
+            val l = systemDns()
+            if (l.isNotEmpty()) return l
         }
         return listOf("1.1.1.1", "8.8.8.8")
+    }
+
+    // Upstream DNS used by the engine itself. Automatic mode uses DNS-over-HTTPS through the tunnel.
+    private fun xrayDnsList(): List<String> {
+        val ctx = applicationContext
+        val mode = Prefs.getString(ctx, "dns_mode", "auto")
+        if (mode == "custom") {
+            val l = listOf(Prefs.getString(ctx, "dns_p", ""), Prefs.getString(ctx, "dns_s", ""))
+                .filter { it.isNotEmpty() && isValidIp(it) }
+            if (l.isNotEmpty()) return l
+        }
+        if (mode == "system") {
+            val l = systemDns()
+            if (l.isNotEmpty()) return l
+        }
+        return XrayEngine.DOH_SERVERS
+    }
+
+    private fun systemDns(): List<String> {
+        return try {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val lp = cm.getLinkProperties(cm.activeNetwork)
+            lp?.dnsServers?.mapNotNull { it.hostAddress }?.filter { !it.contains(":") }?.take(2) ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     private fun dnsEndpoint(ip: String): String =
@@ -363,6 +508,7 @@ class NexoraVpnService : VpnService() {
                 }
 
                 override fun onLost(network: Network) {
+                    LogStore.w("Network connection lost")
                     kick = true
                 }
             }
@@ -375,17 +521,26 @@ class NexoraVpnService : VpnService() {
     // ---------- stop / fail ----------
 
     private fun stopSession() {
+        if (stopping) return
+        stopping = true
+        LogStore.i("Disconnect requested")
+        VpnState.update { it.copy(status = VpnStatus.DISCONNECTING, downBps = 0L, upBps = 0L) }
         session?.cancel()
         session = null
         scope.launch {
-            teardown()
-            VpnState.update { VpnUiState() }
-            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Exception) { }
-            stopSelf()
+            try {
+                teardown()
+            } finally {
+                try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Exception) { }
+                stopSelf()
+            }
         }
     }
 
     private fun fail(key: String, detail: String) {
+        if (stopping) return
+        stopping = true
+        LogStore.e("Failure: " + key + (if (detail.isNotEmpty()) " (" + detail + ")" else ""))
         VpnState.update {
             it.copy(
                 status = VpnStatus.ERROR,
@@ -433,7 +588,7 @@ class NexoraVpnService : VpnService() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_stat_n)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(open)
