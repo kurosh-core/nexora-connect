@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 const val TELEGRAM_URL = "https://t.me/NexoraLinkHubBot"
 const val CHANNEL_URL = "https://t.me/NEXORAConnect1"
@@ -133,7 +134,7 @@ fun SettingsScreen(page: String, onPage: (String) -> Unit) {
                         "dns" -> DnsPage()
                         "language" -> LanguagePage()
                         "help" -> HelpPage()
-                        "privacy" -> LegalPage(listOf(R.string.legal_privacy, R.string.legal_privacy_extra))
+                        "privacy" -> LegalPage(listOf(R.string.legal_privacy, R.string.legal_privacy_extra, R.string.legal_privacy_extra2))
                         "terms" -> LegalPage(listOf(R.string.legal_terms))
                         else -> AboutPage(onPage)
                     }
@@ -338,6 +339,9 @@ private fun LogsPage(modifier: Modifier) {
         else -> base
     }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val vpnNow by VpnState.flow.collectAsState()
+    var testing by remember { mutableStateOf(false) }
     LaunchedEffect(shown.size, auto) {
         if (auto && shown.isNotEmpty()) listState.scrollToItem(shown.size - 1)
     }
@@ -394,6 +398,19 @@ private fun LogsPage(modifier: Modifier) {
                 Text(stringResource(R.string.lg_export), color = NX.Gold, fontSize = 12.sp, maxLines = 1)
             }
         }
+        OutlinedButton(
+            onClick = {
+                if (!testing) {
+                    testing = true
+                    scope.launch {
+                        SelfTest.run(ctx)
+                        testing = false
+                    }
+                }
+            },
+            enabled = vpnNow.status == VpnStatus.CONNECTED && !testing,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(stringResource(if (testing) R.string.lg_test_running else R.string.lg_test), fontSize = 12.sp) }
         SwitchRow(stringResource(R.string.lg_auto), null, auto) { auto = it }
         if (shown.isEmpty()) {
             Text(stringResource(R.string.lg_empty), color = NX.Sub, fontSize = 13.sp)
