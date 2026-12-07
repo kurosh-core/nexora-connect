@@ -36,7 +36,27 @@ jobs:
           gradle-version: "8.9"
       - name: Build release APK
         run: gradle assembleRelease --stacktrace
+      - name: Verify signature and checksum
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          {
+            echo "## Release APK"
+            echo "File: $(basename "$APK")"
+            echo "SHA-256: $(sha256sum "$APK" | cut -d' ' -f1)"
+            echo '```'
+            "$BT/apksigner" verify --print-certs "$APK" 2>&1 | head -n 8
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build AAB (optional)
+        continue-on-error: true
+        run: gradle bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: NexoraConnect-release
           path: app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NexoraConnect-aab
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: ignore
