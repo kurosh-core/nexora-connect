@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lg_test">Run connection test</string>
+    <string name="lg_test_running">Testing...</string>
+    <string name="hm_speed_btn">Speed test</string>
+    <string name="hm_speed_result">%1$s Mbit/s</string>
+    <string name="hm_speed_fail">Speed test failed.</string>
+    <string name="cf_consent_msg2">To find the server location, NEXORA sends only the server IP address over HTTPS to ipwho.is or, if that fails, to api.country.is. Your configuration is never sent. These services also see your own IP address, as any website does.</string>
+    <string name="legal_privacy_extra2"># 11. Location lookup services\nServer and exit locations are looked up only after you allow it, using ipwho.is and api.country.is over HTTPS. Only an IP address is sent.</string>
+</resources>
