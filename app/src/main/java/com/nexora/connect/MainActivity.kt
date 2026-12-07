@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         Thread {
             try {
                 ProfileStore.load(appCtx)
+                XrayEngine.warmUp()
             } catch (e: Exception) {
             }
         }.start()
