@@ -6,6 +6,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.URL
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class EngineResult(val ok: Boolean, val data: Any?, val error: String)
 
@@ -125,6 +128,14 @@ object XrayEngine {
         return cfg.toString()
     }
 
+    // Loads the native engine in the background so the first connection does not pay for it.
+    fun warmUp() {
+        try {
+            call("xrayVersion", JSONObject())
+        } catch (e: Throwable) {
+        }
+    }
+
     fun run(configJson: String): EngineResult = call("runXray", JSONObject().put("xrayJson", configJson))
 
     fun stop(): EngineResult = call("stopXray", JSONObject())
@@ -162,6 +173,7 @@ object XrayEngine {
 object TunnelProbe {
     private val URLS = listOf(
         "https://www.gstatic.com/generate_204",
+        "https://www.google.com/generate_204",
         "https://cp.cloudflare.com/generate_204"
     )
 
@@ -182,6 +194,24 @@ object TunnelProbe {
             if (code in 200..399) maxOf(1, ((System.nanoTime() - t0) / 1000000L).toInt()) else -1
         } catch (e: Exception) {
             -1
+        }
+    }
+
+    // Races all check URLs at once; true as soon as ONE of them answers through the tunnel.
+    fun quick(timeoutSec: Long): Boolean {
+        val ex = Executors.newFixedThreadPool(URLS.size)
+        return try {
+            val tasks = URLS.map { u ->
+                Callable<Boolean> {
+                    if (request(u) >= 0) true else throw IllegalStateException("no answer")
+                }
+            }
+            ex.invokeAny(tasks, timeoutSec, TimeUnit.SECONDS)
+            true
+        } catch (e: Exception) {
+            false
+        } finally {
+            ex.shutdownNow()
         }
     }
 
