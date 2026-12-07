@@ -82,6 +82,27 @@ object Net {
         }
     }
 
+    // The public IP the internet sees for this phone (the VPN exit while connected). Only on user tap.
+    suspend fun exitInfo(): Geo? = withContext(Dispatchers.IO) {
+        try {
+            val c = URL("https://ipwho.is/").openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 8000
+                c.readTimeout = 10000
+                if (c.responseCode != 200) return@withContext null
+                val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                if (!j.optBoolean("success", false)) return@withContext null
+                fun s(k: String): String = if (j.isNull(k)) "" else j.getString(k)
+                val flag = j.optJSONObject("flag")?.optString("emoji", "") ?: ""
+                Geo(s("country"), s("country_code"), flag, s("region"), s("city"), s("ip"), GEO_SOURCE, System.currentTimeMillis())
+            } finally {
+                c.disconnect()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     // Looks up the SERVER endpoint (not the user). Only the server IP is sent, over HTTPS.
     suspend fun geolocate(host: String): Geo? = withContext(Dispatchers.IO) {
         try {
