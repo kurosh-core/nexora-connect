@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lg_test">اجرای تست اتصال</string>
+    <string name="lg_test_running">در حال تست...</string>
+    <string name="hm_speed_btn">تست سرعت</string>
+    <string name="hm_speed_result">%1$s مگابیت بر ثانیه</string>
+    <string name="hm_speed_fail">تست سرعت انجام نشد.</string>
+    <string name="cf_consent_msg2">برای پیدا کردن موقعیت سرور، NEXORA فقط آدرس IP سرور را از طریق HTTPS به ipwho.is و اگر جواب نداد به api.country.is می‌فرستد. خود کانفیگ هرگز ارسال نمی‌شود. این سرویس‌ها مثل هر وب‌سایت دیگری IP خود شما را هم می‌بینند.</string>
+    <string name="legal_privacy_extra2"># ۱۱. سرویس‌های موقعیت‌یابی\nموقعیت سرور و خروجی فقط بعد از اجازه‌ی شما و با ipwho.is و api.country.is از طریق HTTPS پیدا می‌شود. فقط یک آدرس IP ارسال می‌شود.</string>
+</resources>
