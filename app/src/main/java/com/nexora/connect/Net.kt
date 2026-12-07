@@ -82,19 +82,15 @@ object Net {
         }
     }
 
-    // The public IP the internet sees for this phone (the VPN exit while connected). Only on user tap.
-    suspend fun exitInfo(): Geo? = withContext(Dispatchers.IO) {
-        try {
-            val c = URL("https://ipwho.is/").openConnection() as HttpURLConnection
+    private fun getJson(url: String): JSONObject? {
+        return try {
+            val c = URL(url).openConnection() as HttpURLConnection
             try {
-                c.connectTimeout = 8000
-                c.readTimeout = 10000
-                if (c.responseCode != 200) return@withContext null
-                val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                if (!j.optBoolean("success", false)) return@withContext null
-                fun s(k: String): String = if (j.isNull(k)) "" else j.getString(k)
-                val flag = j.optJSONObject("flag")?.optString("emoji", "") ?: ""
-                Geo(s("country"), s("country_code"), flag, s("region"), s("city"), s("ip"), GEO_SOURCE, System.currentTimeMillis())
+                c.connectTimeout = 6000
+                c.readTimeout = 8000
+                c.setRequestProperty("User-Agent", "NEXORA-Connect")
+                if (c.responseCode != 200) return null
+                JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             } finally {
                 c.disconnect()
             }
@@ -103,28 +99,74 @@ object Net {
         }
     }
 
-    // Looks up the SERVER endpoint (not the user). Only the server IP is sent, over HTTPS.
+    // ip = "" asks about the caller (the VPN exit when connected).
+    private fun ipwho(ip: String): Geo? {
+        val j = getJson("https://ipwho.is/" + ip) ?: return null
+        if (!j.optBoolean("success", false)) return null
+        fun s(k: String): String = if (j.isNull(k)) "" else j.getString(k)
+        val country = s("country")
+        if (country.isBlank()) return null
+        val flag = j.optJSONObject("flag")?.optString("emoji", "") ?: ""
+        return Geo(country, s("country_code"), flag, s("region"), s("city"), s("ip").ifEmpty { ip }, "ipwho.is", System.currentTimeMillis())
+    }
+
+    // Backup service: country only.
+    private fun countryIs(ip: String): Geo? {
+        val j = getJson("https://api.country.is/" + ip) ?: return null
+        val code = if (j.isNull("country")) "" else j.getString("country")
+        if (code.length != 2) return null
+        val name = java.util.Locale("", code).getDisplayCountry(java.util.Locale.getDefault())
+        val rip = if (j.isNull("ip")) ip else j.getString("ip")
+        return Geo(if (name.isBlank()) code else name, code, flagEmoji(code), "", "", rip, "country.is", System.currentTimeMillis())
+    }
+
+    // The public IP the internet sees for this phone (the VPN exit while connected).
+    suspend fun exitInfo(): Geo? = withContext(Dispatchers.IO) {
+        ipwho("") ?: countryIs("")
+    }
+
+    // Country of the SERVER endpoint (not the user). Only the server IP is sent, over HTTPS.
     suspend fun geolocate(host: String): Geo? = withContext(Dispatchers.IO) {
-        try {
-            val ip = InetAddress.getByName(host).hostAddress ?: return@withContext null
-            val c = URL("https://ipwho.is/" + ip).openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 8000
-                c.readTimeout = 10000
-                if (c.responseCode != 200) return@withContext null
-                val text = c.inputStream.bufferedReader().use { it.readText() }
-                val j = JSONObject(text)
-                if (!j.optBoolean("success", false)) return@withContext null
-                val country = if (j.isNull("country")) "" else j.getString("country")
-                if (country.isBlank()) return@withContext null
-                fun s(k: String): String = if (j.isNull(k)) "" else j.getString(k)
-                val flag = j.optJSONObject("flag")?.optString("emoji", "") ?: ""
-                Geo(country, s("country_code"), flag, s("region"), s("city"), s("ip").ifEmpty { ip }, GEO_SOURCE, System.currentTimeMillis())
-            } finally {
-                c.disconnect()
-            }
+        val ip = try {
+            InetAddress.getByName(host).hostAddress
         } catch (e: Exception) {
             null
         }
+        if (ip == null) null else (ipwho(ip) ?: countryIs(ip))
+    }
+
+    // Real download test through whatever network is active (the tunnel when connected). Result in Mbit/s.
+    suspend fun downloadSpeedMbps(): Double? = withContext(Dispatchers.IO) {
+        val urls = listOf(
+            "https://speed.cloudflare.com/__down?bytes=12000000",
+            "https://proof.ovh.net/files/10Mb.dat"
+        )
+        for (u in urls) {
+            try {
+                val c = URL(u).openConnection() as HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 10000
+                if (c.responseCode != 200) {
+                    c.disconnect()
+                    continue
+                }
+                val buf = ByteArray(65536)
+                var total = 0L
+                val t0 = System.nanoTime()
+                c.inputStream.use { s ->
+                    while (true) {
+                        val n = s.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (System.nanoTime() - t0 > 8000000000L) break
+                    }
+                }
+                c.disconnect()
+                val sec = (System.nanoTime() - t0) / 1e9
+                if (total > 100000L && sec > 0.05) return@withContext total * 8.0 / sec / 1e6
+            } catch (e: Exception) {
+            }
+        }
+        null
     }
 }
