@@ -1,6 +1,8 @@
 package com.nexora.connect
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -8,8 +10,13 @@ import android.net.Uri
 import android.util.Patterns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,10 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Build as BuildIcon
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,8 +83,10 @@ fun isValidIp(v: String): Boolean {
 }
 
 private fun titleOf(page: String): Int = when (page) {
-    "dns" -> R.string.cat_dns
+    "appearance" -> R.string.cat_appearance
+    "dns" -> R.string.cat_conn
     "language" -> R.string.cat_language
+    "logs" -> R.string.cat_logs
     "help" -> R.string.cat_help
     "privacy" -> R.string.ab_privacy
     "terms" -> R.string.ab_terms
@@ -83,15 +94,14 @@ private fun titleOf(page: String): Int = when (page) {
 }
 
 @Composable
-fun SettingsScreen() {
-    var page by rememberSaveable { mutableStateOf("") }
+fun SettingsScreen(page: String, onPage: (String) -> Unit) {
     val goBack: () -> Unit = {
-        page = if (page == "privacy" || page == "terms") "about" else ""
+        onPage(if (page == "privacy" || page == "terms") "about" else "")
     }
     BackHandler(enabled = page.isNotEmpty()) { goBack() }
 
     if (page.isEmpty()) {
-        SettingsHome { page = it }
+        SettingsHome(onPage)
     } else {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -107,21 +117,26 @@ fun SettingsScreen() {
                 }
                 Text(stringResource(titleOf(page)), color = NX.Tx, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when (page) {
-                    "dns" -> DnsPage()
-                    "language" -> LanguagePage()
-                    "help" -> HelpPage()
-                    "privacy" -> LegalPage(R.string.legal_privacy)
-                    "terms" -> LegalPage(R.string.legal_terms)
-                    else -> AboutPage { page = it }
+            if (page == "logs") {
+                LogsPage(Modifier.weight(1f).fillMaxWidth())
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    when (page) {
+                        "appearance" -> AppearancePage()
+                        "dns" -> DnsPage()
+                        "language" -> LanguagePage()
+                        "help" -> HelpPage()
+                        "privacy" -> LegalPage(listOf(R.string.legal_privacy, R.string.legal_privacy_extra))
+                        "terms" -> LegalPage(listOf(R.string.legal_terms))
+                        else -> AboutPage(onPage)
+                    }
                 }
             }
         }
@@ -136,15 +151,17 @@ private fun SettingsHome(onOpen: (String) -> Unit) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(stringResource(R.string.s_title), color = NX.Tx, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.s_subtitle), color = NX.Sub, fontSize = 14.sp)
+        Text(stringResource(R.string.s_title), color = NX.Tx, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.s_subtitle), color = NX.Sub, fontSize = 13.sp)
         NxCard {
             InfoLine(stringResource(R.string.s_version_label), appVersion(ctx))
         }
-        CategoryItem(Icons.Filled.Search, R.string.cat_dns, R.string.sub_dns) { onOpen("dns") }
+        CategoryItem(Icons.Filled.Star, R.string.cat_appearance, R.string.sub_appearance) { onOpen("appearance") }
+        CategoryItem(Icons.Filled.Search, R.string.cat_conn, R.string.sub_conn) { onOpen("dns") }
         CategoryItem(Icons.Filled.Place, R.string.cat_language, R.string.sub_language) { onOpen("language") }
+        CategoryItem(Icons.Filled.BuildIcon, R.string.cat_logs, R.string.sub_logs) { onOpen("logs") }
         CategoryItem(Icons.Filled.Email, R.string.cat_help, R.string.sub_help) { onOpen("help") }
         CategoryItem(Icons.Filled.Info, R.string.cat_about, R.string.sub_about) { onOpen("about") }
     }
@@ -155,7 +172,7 @@ private fun CategoryItem(icon: ImageVector, titleRes: Int, subRes: Int, onClick:
     NxCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier.size(42.dp).background(NX.Gold.copy(alpha = 0.15f), CircleShape),
+                modifier = Modifier.size(40.dp).background(NX.Gold.copy(alpha = 0.15f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = NX.Gold)
@@ -171,6 +188,25 @@ private fun CategoryItem(icon: ImageVector, titleRes: Int, subRes: Int, onClick:
 }
 
 @Composable
+private fun AppearancePage() {
+    val ctx = LocalContext.current
+    Note(stringResource(R.string.th_note), NX.Gold)
+    NxCard {
+        ChoiceRow(
+            listOf(
+                "dark" to stringResource(R.string.th_dark),
+                "light" to stringResource(R.string.th_light),
+                "system" to stringResource(R.string.th_system)
+            ),
+            ThemeState.mode
+        ) {
+            ThemeState.mode = it
+            Prefs.putString(ctx, "theme", it)
+        }
+    }
+}
+
+@Composable
 private fun DnsPage() {
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf(Prefs.getString(ctx, "dns_mode", "auto")) }
@@ -178,6 +214,10 @@ private fun DnsPage() {
     var s by remember { mutableStateOf(Prefs.getString(ctx, "dns_s", "")) }
     var err by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
+
+    NxCard {
+        PrefSwitch("auto_reconnect", true, stringResource(R.string.ar_title), stringResource(R.string.ar_sub))
+    }
 
     Note(stringResource(R.string.dns_note))
 
@@ -262,7 +302,7 @@ private fun DnsPage() {
     }
 
     NxCard {
-        Text(stringResource(R.string.dns_status), color = NX.Sub, fontSize = 13.sp)
+        Text(stringResource(R.string.dns_status2), color = NX.Sub, fontSize = 13.sp)
     }
 }
 
@@ -277,6 +317,100 @@ private fun LanguagePage() {
             if (lang != current) {
                 Prefs.putString(ctx, "lang", lang)
                 ctx.findActivity()?.recreate()
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogsPage(modifier: Modifier) {
+    val ctx = LocalContext.current
+    val live by LogStore.flow.collectAsState()
+    var paused by remember { mutableStateOf(false) }
+    var frozen by remember { mutableStateOf<List<LogEntry>>(emptyList()) }
+    var filter by rememberSaveable { mutableStateOf("all") }
+    var auto by rememberSaveable { mutableStateOf(true) }
+    val base = if (paused) frozen else live
+    val shown = when (filter) {
+        "info" -> base.filter { it.level == LogLevel.INFO }
+        "warn" -> base.filter { it.level == LogLevel.WARN }
+        "error" -> base.filter { it.level == LogLevel.ERROR }
+        else -> base
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(shown.size, auto) {
+        if (auto && shown.isNotEmpty()) listState.scrollToItem(shown.size - 1)
+    }
+    val okMsg = stringResource(R.string.lg_exported)
+    val failMsg = stringResource(R.string.lg_export_fail)
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.openOutputStream(uri)?.use {
+                    it.write(LogStore.format(shown).toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(ctx, okMsg, Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(ctx, failMsg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val copiedMsg = stringResource(R.string.lg_copied)
+    val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+
+    Column(modifier = modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.lg_note), color = NX.Sub, fontSize = 11.sp)
+        ChoiceRow(
+            listOf(
+                "all" to stringResource(R.string.lg_all),
+                "info" to stringResource(R.string.lg_info),
+                "warn" to stringResource(R.string.lg_warn),
+                "error" to stringResource(R.string.lg_error)
+            ),
+            filter
+        ) { filter = it }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = {
+                if (paused) paused = false else { frozen = live; paused = true }
+            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                Text(
+                    stringResource(if (paused) R.string.lg_resume else R.string.lg_pause),
+                    color = NX.Gold, fontSize = 12.sp, maxLines = 1
+                )
+            }
+            TextButton(onClick = { LogStore.clear(); frozen = emptyList() },
+                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                Text(stringResource(R.string.lg_clear), color = NX.Gold, fontSize = 12.sp, maxLines = 1)
+            }
+            TextButton(onClick = {
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("logs", LogStore.format(shown)))
+                Toast.makeText(ctx, copiedMsg, Toast.LENGTH_SHORT).show()
+            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                Text(stringResource(R.string.lg_copy), color = NX.Gold, fontSize = 12.sp, maxLines = 1)
+            }
+            TextButton(onClick = { exportLauncher.launch("nexora-logs.txt") },
+                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                Text(stringResource(R.string.lg_export), color = NX.Gold, fontSize = 12.sp, maxLines = 1)
+            }
+        }
+        SwitchRow(stringResource(R.string.lg_auto), null, auto) { auto = it }
+        if (shown.isEmpty()) {
+            Text(stringResource(R.string.lg_empty), color = NX.Sub, fontSize = 13.sp)
+        }
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            items(shown) { e ->
+                val c = when (e.level) {
+                    LogLevel.INFO -> NX.Tx
+                    LogLevel.WARN -> NX.Warn
+                    LogLevel.ERROR -> NX.Err
+                }
+                Text(
+                    fmt.format(java.util.Date(e.time)) + "  " + e.msg,
+                    color = c,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
             }
         }
     }
@@ -312,14 +446,14 @@ private fun HelpPage() {
     }
     NxCard {
         SectionTitle(stringResource(R.string.faq_title))
-        FaqItem(stringResource(R.string.faq_q1), stringResource(R.string.faq_a1))
-        FaqItem(stringResource(R.string.faq_q2), stringResource(R.string.faq_a2))
-        FaqItem(stringResource(R.string.faq_q3), stringResource(R.string.faq_a3))
-        FaqItem(stringResource(R.string.faq_q4), stringResource(R.string.faq_a4))
-        FaqItem(stringResource(R.string.faq_q5), stringResource(R.string.faq_a5))
-        FaqItem(stringResource(R.string.faq_q6b), stringResource(R.string.faq_a6b))
-        FaqItem(stringResource(R.string.faq_q7), stringResource(R.string.faq_a7))
-        FaqItem(stringResource(R.string.faq_q8), stringResource(R.string.faq_a8))
+        FaqItem(stringResource(R.string.faq2_q1), stringResource(R.string.faq2_a1))
+        FaqItem(stringResource(R.string.faq2_q2), stringResource(R.string.faq2_a2))
+        FaqItem(stringResource(R.string.faq2_q3), stringResource(R.string.faq2_a3))
+        FaqItem(stringResource(R.string.faq2_q4), stringResource(R.string.faq2_a4))
+        FaqItem(stringResource(R.string.faq2_q5), stringResource(R.string.faq2_a5))
+        FaqItem(stringResource(R.string.faq2_q6), stringResource(R.string.faq2_a6))
+        FaqItem(stringResource(R.string.faq2_q7), stringResource(R.string.faq2_a7))
+        FaqItem(stringResource(R.string.faq2_q8), stringResource(R.string.faq2_a8))
     }
 }
 
@@ -343,8 +477,9 @@ private fun FaqItem(q: String, a: String) {
 }
 
 @Composable
-private fun LegalPage(textRes: Int) {
-    val text = stringResource(textRes)
+private fun LegalPage(textRes: List<Int>) {
+    val parts = textRes.map { stringResource(it) }
+    val text = parts.joinToString("\n")
     NxCard {
         text.split("\n").forEach { line ->
             if (line.startsWith("# ")) {
