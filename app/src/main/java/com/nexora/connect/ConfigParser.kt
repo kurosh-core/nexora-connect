@@ -220,6 +220,33 @@ object ConfigParser {
         return ParseResult.Err("pr_no_outbound")
     }
 
+    // Short label such as "VLESS · TLS". Never contains secrets.
+    fun badge(p: Profile): String {
+        val proto = p.protocol.uppercase()
+        val extra = try {
+            when {
+                p.format == "uri" && (p.protocol == "vless" || p.protocol == "trojan") -> {
+                    val u = splitUri(p.raw)
+                    if (u == null) {
+                        ""
+                    } else {
+                        val s = (u.query["security"] ?: (if (p.protocol == "trojan") "tls" else "none")).lowercase()
+                        val t = (u.query["type"] ?: "tcp").lowercase()
+                        if (s != "none") s.uppercase() else if (t != "tcp") t.uppercase() else ""
+                    }
+                }
+                p.format == "uri" && p.protocol == "vmess" -> {
+                    val j = JSONObject(b64(p.raw.substringAfter("://").substringBefore('#')) ?: "{}")
+                    if (j.optString("tls") == "tls") "TLS" else j.optString("net", "").uppercase()
+                }
+                else -> ""
+            }
+        } catch (e: Exception) {
+            ""
+        }
+        return if (extra.isEmpty()) proto else proto + " · " + extra
+    }
+
     fun parseText(text: String): List<ParseResult> {
         val t = text.trim()
         if (t.isEmpty()) return emptyList()
