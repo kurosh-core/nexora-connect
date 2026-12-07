@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
-enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, ERROR }
+enum class VpnStatus { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, DISCONNECTING, ERROR }
 
 data class VpnUiState(
     val status: VpnStatus = VpnStatus.DISCONNECTED,
@@ -30,4 +30,9 @@ object VpnState {
     fun update(f: (VpnUiState) -> VpnUiState) {
         mutable.update(f)
     }
+}
+
+object AppVisibility {
+    @Volatile
+    var visible: Boolean = false
 }
