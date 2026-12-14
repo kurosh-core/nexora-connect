@@ -49,16 +49,6 @@ private fun stopVpn(ctx: Context) {
     ctx.startService(i)
 }
 
-private fun selectBestProfile(ctx: Context, bestId: String) {
-    val current = ProfileStore.load(ctx)
-    current.forEach { p ->
-        val shouldPref = p.id == bestId
-        if (p.preferred != shouldPref) {
-            ProfileStore.update(ctx, p.id) { it.copy(preferred = shouldPref) }
-        }
-    }
-}
-
 @Composable
 private fun errText(key: String): String = when (key) {
     "no_profile" -> stringResource(R.string.ve_no_profile)
@@ -281,7 +271,7 @@ fun HomeScreen() {
                                         candidates.map { p ->
                                             async {
                                                 val lat = Net.measure(p.host, p.port, 3)
-                                                val score = if (lat.status != "ok" || lat.avgMs <= 0) {
+                                                val score = if (lat.state != "ok" || lat.avgMs <= 0) {
                                                     Int.MAX_VALUE
                                                 } else {
                                                     lat.avgMs + (lat.lossPct * 25) + ((lat.maxMs - lat.minMs) * 2)
@@ -294,7 +284,7 @@ fun HomeScreen() {
                                 val best = scored.filter { it.second < Int.MAX_VALUE }.minByOrNull { it.second }?.first
                                 quickBusy = false
                                 if (best != null) {
-                                    selectBestProfile(ctx, best.id)
+                                    ProfileStore.setPreferred(ctx, best.id)
                                     profiles = ProfileStore.load(ctx)
                                     launchConnect(best.id)
                                 } else {
