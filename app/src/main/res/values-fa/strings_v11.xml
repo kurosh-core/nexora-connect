@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cfg_title">کانفیگ‌ها</string>
+    <string name="cfg_all">همه سرورها</string>
+    <string name="cfg_fast">پرسرعت</string>
+    <string name="cfg_fav">سالم‌تست‌شده</string>
+    <string name="cfg_search_hint">جستجوی سرور، کشور یا پروتکل...</string>
+    <string name="cfg_best_choice">بهترین انتخاب</string>
+    <string name="cfg_stable_ok">اتصال پایدار و امن</string>
+    <string name="cfg_quality_good">کیفیت اتصال: عالی</string>
+    <string name="cfg_add_clip">افزودن از کلیپ‌بورد</string>
+    <string name="cfg_test_all">تست همه</string>
+    <string name="cfg_connect">اتصال</string>
+    <string name="cfg_copy">کپی</string>
+    <string name="cfg_delete">حذف</string>
+    <string name="cfg_empty">هنوز کانفیگی اضافه نشده؛ از کلیپ‌بورد یا QR اضافه کنید.</string>
+    <string name="cfg_imported">کانفیگ اضافه شد</string>
+    <string name="cfg_clip_empty">در کلیپ‌بورد کانفیگ معتبری پیدا نشد</string>
+    <string name="cfg_copied">در کلیپ‌بورد کپی شد</string>
+</resources>
