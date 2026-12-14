@@ -1,16 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hm_quick_connect">Quick Connect</string>
-    <string name="hm_quick_testing">Finding best server...</string>
-    <string name="hm_quick_none">No healthy server found</string>
-    <string name="hm_tap_connect">Tap button to connect</string>
-    <string name="hm_current_speed">Current Speed</string>
-    <string name="hm_selected_server">Selected Server</string>
-    <string name="hm_premium_title">NEXORA Premium</string>
-    <string name="hm_premium_sub">More speed, no limits</string>
-    <string name="hm_premium_btn">Upgrade</string>
-    <string name="hm_premium_info">Premium plans require backend account integration.</string>
-
     <string name="cfg_title">Configurations</string>
     <string name="cfg_all">All Servers</string>
     <string name="cfg_fast">Fastest</string>
