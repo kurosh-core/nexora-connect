@@ -16,12 +16,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -50,7 +50,7 @@ private fun startVpnFromConfig(ctx: Context, profileId: String) {
     val i = Intent(ctx, NexoraVpnService::class.java)
         .setAction(NexoraVpnService.ACTION_START)
         .putExtra(NexoraVpnService.EXTRA_PROFILE, profileId)
-    ctx.startService(i)
+    ContextCompat.startForegroundService(ctx, i)
 }
 
 @Composable
@@ -91,7 +91,7 @@ fun ConfigScreen() {
     val scope = rememberCoroutineScope()
     var profiles by remember { mutableStateOf(ProfileStore.load(ctx)) }
     var search by remember { mutableStateOf("") }
-    var filterTab by remember { mutableIntStateOf(0) } // 0=all, 1=fast, 2=fav
+    var filterTab by remember { mutableIntStateOf(0) }
     var testingAll by remember { mutableStateOf(false) }
     var bannerMsg by remember { mutableStateOf("") }
 
