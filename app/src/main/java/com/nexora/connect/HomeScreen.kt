@@ -49,6 +49,16 @@ private fun stopVpn(ctx: Context) {
     ctx.startService(i)
 }
 
+private fun selectBestProfile(ctx: Context, bestId: String) {
+    val current = ProfileStore.load(ctx)
+    current.forEach { p ->
+        val shouldPref = p.id == bestId
+        if (p.preferred != shouldPref) {
+            ProfileStore.update(ctx, p.id) { it.copy(preferred = shouldPref) }
+        }
+    }
+}
+
 @Composable
 private fun errText(key: String): String = when (key) {
     "no_profile" -> stringResource(R.string.ve_no_profile)
@@ -245,11 +255,8 @@ fun HomeScreen() {
             )
 
             if (st.status == VpnStatus.ERROR && st.errorKey.isNotEmpty()) {
-                Note(
-                    errText(st.errorKey) + (if (st.errorDetail.isNotBlank()) "
-(" + st.errorDetail + ")" else ""),
-                    NxPalette.Error
-                )
+                val errLine = errText(st.errorKey) + (if (st.errorDetail.isNotBlank()) " (" + st.errorDetail + ")" else "")
+                Note(errLine, NxPalette.Error)
             }
 
             if (sel == null && st.status == VpnStatus.DISCONNECTED) {
@@ -287,7 +294,7 @@ fun HomeScreen() {
                                 val best = scored.filter { it.second < Int.MAX_VALUE }.minByOrNull { it.second }?.first
                                 quickBusy = false
                                 if (best != null) {
-                                    ProfileStore.setPreferred(ctx, best.id)
+                                    selectBestProfile(ctx, best.id)
                                     profiles = ProfileStore.load(ctx)
                                     launchConnect(best.id)
                                 } else {
@@ -323,7 +330,7 @@ fun HomeScreen() {
 
             if (showDash) {
                 val shownGeo = exit ?: active?.geo
-                GlassCyberCard(accent = NxPalette.NeonCyan) {
+                GlassCyberCard(accent = NxPalette.NeonCyan, selected = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (shownGeo != null && shownGeo.code.isNotEmpty()) {
                             FlagBadge(shownGeo.code, shownGeo.flag, 28)
@@ -476,7 +483,7 @@ fun HomeScreen() {
                     }
                 }
             } else if (sel != null) {
-                GlassCyberCard(accent = NxPalette.ElectricBlue) {
+                GlassCyberCard(accent = NxPalette.ElectricBlue, selected = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val g = sel.geo
                         if (g != null && g.code.isNotEmpty()) {
