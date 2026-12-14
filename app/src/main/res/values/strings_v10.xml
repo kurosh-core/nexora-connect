@@ -22,7 +22,6 @@
     <string name="cfg_add_clip">From Clipboard</string>
     <string name="cfg_test_all">Ping All</string>
     <string name="cfg_connect">Connect</string>
-    <string name="cfg_select">Select</string>
     <string name="cfg_copy">Copy</string>
     <string name="cfg_delete">Delete</string>
     <string name="cfg_empty">No configurations yet. Add one from clipboard or scan QR.</string>
