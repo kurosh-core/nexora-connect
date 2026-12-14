@@ -121,8 +121,21 @@ fun CyberGlobeBackground(modifier: Modifier = Modifier) {
 fun GlassCyberCard(
     modifier: Modifier = Modifier,
     accent: Color = NxPalette.ElectricBlue,
+    selected: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val borderWidth = if (selected) 1.6.dp else 1.dp
+    val borderBrush = if (selected) {
+        Brush.horizontalGradient(listOf(NxPalette.NeonCyan, NxPalette.ElectricBlue))
+    } else {
+        Brush.horizontalGradient(
+            listOf(
+                accent.copy(alpha = 0.45f),
+                NxPalette.NeonCyan.copy(alpha = 0.20f),
+                accent.copy(alpha = 0.35f)
+            )
+        )
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -130,22 +143,12 @@ fun GlassCyberCard(
             .background(
                 Brush.linearGradient(
                     listOf(
-                        NxPalette.CardBg.copy(alpha = 0.92f),
+                        if (selected) Color(0xFF182848) else NxPalette.CardBg.copy(alpha = 0.92f),
                         NxPalette.BgSecondary.copy(alpha = 0.95f)
                     )
                 )
             )
-            .border(
-                width = 1.dp,
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        accent.copy(alpha = 0.45f),
-                        NxPalette.NeonCyan.copy(alpha = 0.20f),
-                        accent.copy(alpha = 0.35f)
-                    )
-                ),
-                shape = RoundedCornerShape(18.dp)
-            )
+            .border(width = borderWidth, brush = borderBrush, shape = RoundedCornerShape(18.dp))
             .padding(14.dp),
         content = content
     )
