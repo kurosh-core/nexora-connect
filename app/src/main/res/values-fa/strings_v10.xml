@@ -14,7 +14,7 @@
     <string name="cfg_title">کانفیگ‌ها</string>
     <string name="cfg_all">همه سرورها</string>
     <string name="cfg_fast">پرسرعت</string>
-    <string name="cfg_fav">علاقه‌مندی‌ها</string>
+    <string name="cfg_fav">سالم‌تست‌شده</string>
     <string name="cfg_search_hint">جستجوی سرور، کشور یا پروتکل...</string>
     <string name="cfg_best_choice">بهترین انتخاب</string>
     <string name="cfg_stable_ok">اتصال پایدار و امن</string>
