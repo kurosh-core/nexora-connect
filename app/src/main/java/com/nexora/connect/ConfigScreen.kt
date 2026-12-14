@@ -53,6 +53,23 @@ private fun startVpnFromConfig(ctx: Context, profileId: String) {
     ContextCompat.startForegroundService(ctx, i)
 }
 
+private fun parseClipboardProfiles(raw: String): List<Profile> {
+    if (raw.isEmpty()) return emptyList()
+    val trimmed = raw.trim()
+    if (trimmed.startsWith("{")) {
+        val jr = ConfigParser.parseJson(trimmed)
+        if (jr is ParseResult.Ok) return listOf(jr.p)
+    }
+    val out = ArrayList<Profile>()
+    for (line in trimmed.lines()) {
+        val item = line.trim()
+        if (item.isEmpty()) continue
+        val pr = ConfigParser.parseLink(item)
+        if (pr is ParseResult.Ok) out.add(pr.p)
+    }
+    return out
+}
+
 @Composable
 private fun FilterChipTab(
     title: String,
@@ -100,19 +117,14 @@ fun ConfigScreen() {
     }
 
     fun markPreferred(id: String) {
-        ProfileStore.load(ctx).forEach { p ->
-            val pref = p.id == id
-            if (p.preferred != pref) {
-                ProfileStore.update(ctx, p.id) { it.copy(preferred = pref) }
-            }
-        }
+        ProfileStore.setPreferred(ctx, id)
         reload()
     }
 
     val bestId = remember(profiles) {
-        profiles.filter { it.latency != null && it.latency.status == "ok" && it.latency.avgMs > 0 }
-            .minByOrNull { lat ->
-                val l = lat.latency!!
+        profiles.filter { it.latency != null && it.latency.state == "ok" && it.latency.avgMs > 0 }
+            .minByOrNull { p ->
+                val l = p.latency!!
                 l.avgMs + (l.lossPct * 25) + ((l.maxMs - l.minMs) * 2)
             }?.id
     }
@@ -121,7 +133,7 @@ fun ConfigScreen() {
         val q = search.trim().lowercase()
         val base = profiles.filter { p ->
             val tabOk = when (filterTab) {
-                2 -> p.favorite
+                2 -> p.latency?.state == "ok" && p.latency.lossPct == 0
                 else -> true
             }
             val searchOk = if (q.isEmpty()) true else {
@@ -136,7 +148,7 @@ fun ConfigScreen() {
         if (filterTab == 1) {
             base.sortedBy { p ->
                 val l = p.latency
-                if (l != null && l.status == "ok" && l.avgMs > 0) {
+                if (l != null && l.state == "ok" && l.avgMs > 0) {
                     l.avgMs + (l.lossPct * 25) + ((l.maxMs - l.minMs) * 2)
                 } else {
                     Int.MAX_VALUE
@@ -220,11 +232,11 @@ fun ConfigScreen() {
                 Button(
                     onClick = {
                         val raw = readClipboard(ctx)
-                        val parsed = if (raw.isNotEmpty()) ConfigParser.parseMany(raw) else emptyList()
+                        val parsed = parseClipboardProfiles(raw)
                         if (parsed.isEmpty()) {
                             bannerMsg = clipEmptyMsg
                         } else {
-                            parsed.forEach { item -> ProfileStore.add(ctx, item) }
+                            ProfileStore.addAll(ctx, parsed)
                             reload()
                             bannerMsg = importedMsg
                         }
@@ -290,12 +302,12 @@ fun ConfigScreen() {
                     val isBest = p.id == bestId
                     val lat = p.latency
                     val pingColor = when {
-                        lat == null || lat.status != "ok" -> NxPalette.TextSecondary
+                        lat == null || lat.state != "ok" -> NxPalette.TextSecondary
                         lat.avgMs <= 120 -> NxPalette.Success
                         lat.avgMs <= 280 -> NxPalette.PremiumGold
                         else -> NxPalette.Error
                     }
-                    val pingText = if (lat != null && lat.status == "ok" && lat.avgMs > 0) {
+                    val pingText = if (lat != null && lat.state == "ok" && lat.avgMs > 0) {
                         lat.avgMs.toString() + " ms"
                     } else {
                         "-"
@@ -367,23 +379,6 @@ fun ConfigScreen() {
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                Spacer(Modifier.width(6.dp))
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        ProfileStore.update(ctx, p.id) { it.copy(favorite = !it.favorite) }
-                                        reload()
-                                    }
-                                    .padding(6.dp)
-                            ) {
-                                Text(
-                                    text = if (p.favorite) "★" else "☆",
-                                    color = if (p.favorite) NxPalette.PremiumGold else NxPalette.TextSecondary,
-                                    fontSize = 18.sp
-                                )
                             }
                         }
 
