@@ -539,10 +539,53 @@ fun HomeScreen() {
                 )
             }
 
-            PremiumBannerCard(onUpgradeClick = { showPremiumNote = !showPremiumNote })
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            listOf(Color(0xFF1A1D3A), Color(0xFF102A54), Color(0xFF2B2112))
+                        )
+                    )
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "NEXORA VIP",
+                            color = NxPalette.PremiumGold,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "High-speed routing & smart failover",
+                            color = NxPalette.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Button(
+                        onClick = { showPremiumNote = !showPremiumNote },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NxPalette.PremiumGold,
+                            contentColor = NxPalette.BgMain
+                        )
+                    ) {
+                        Text("VIP", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+
             if (showPremiumNote) {
                 Text(
-                    text = stringResource(R.string.hm_premium_info),
+                    text = "VIP account plans will be available in a future update.",
                     color = NxPalette.PremiumGold,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
