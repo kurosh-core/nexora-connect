@@ -14,7 +14,7 @@
     <string name="cfg_title">Configurations</string>
     <string name="cfg_all">All Servers</string>
     <string name="cfg_fast">Fastest</string>
-    <string name="cfg_fav">Favorites</string>
+    <string name="cfg_fav">Verified</string>
     <string name="cfg_search_hint">Search server, country, protocol...</string>
     <string name="cfg_best_choice">Best Choice</string>
     <string name="cfg_stable_ok">Stable &amp; Secure Connection</string>
