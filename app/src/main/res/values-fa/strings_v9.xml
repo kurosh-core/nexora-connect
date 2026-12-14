@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hm_quick_connect">اتصال سریع</string>
+    <string name="hm_quick_testing">در حال یافتن بهترین سرور...</string>
+    <string name="hm_quick_none">سرور سالمی پیدا نشد</string>
+    <string name="hm_tap_connect">برای اتصال روی دکمه بزنید</string>
+    <string name="hm_current_speed">سرعت فعلی</string>
+    <string name="hm_selected_server">سرور انتخاب شده</string>
+    <string name="hm_premium_title">پلن ویژه نکسورا</string>
+    <string name="hm_premium_sub">سرعت بیشتر، بدون محدودیت</string>
+    <string name="hm_premium_btn">ارتقا</string>
+    <string name="hm_premium_info">فعال‌سازی اشتراک ویژه نیازمند اتصال به سرور حساب کاربری است.</string>
+</resources>
