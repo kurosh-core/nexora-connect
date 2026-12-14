@@ -22,7 +22,6 @@
     <string name="cfg_add_clip">افزودن از کلیپ‌بورد</string>
     <string name="cfg_test_all">تست همه</string>
     <string name="cfg_connect">اتصال</string>
-    <string name="cfg_select">انتخاب</string>
     <string name="cfg_copy">کپی</string>
     <string name="cfg_delete">حذف</string>
     <string name="cfg_empty">هنوز کانفیگی اضافه نشده؛ از کلیپ‌بورد یا QR اضافه کنید.</string>
