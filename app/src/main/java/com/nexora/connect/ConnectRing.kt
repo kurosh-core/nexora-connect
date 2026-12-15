@@ -22,7 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -34,31 +34,36 @@ private fun rememberSpin(): State<Float> {
     return t.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
         label = "angle"
     )
 }
 
-// Circuit-style power button. Animates only while connecting, so it costs almost no battery.
+// Neon power button. It only animates while connecting, so it costs almost no battery otherwise.
 @Composable
 fun ConnectRing(status: VpnStatus, ringSize: Dp, canTap: Boolean, onClick: () -> Unit) {
     val busy = status == VpnStatus.CONNECTING || status == VpnStatus.RECONNECTING || status == VpnStatus.DISCONNECTING
-    val accent = when (status) {
+    val animate = Prefs.getBool(androidx.compose.ui.platform.LocalContext.current, "anim", true)
+    val c1 = when (status) {
         VpnStatus.CONNECTED -> NX.Ok
         VpnStatus.ERROR -> NX.Err
-        VpnStatus.DISCONNECTED -> NX.Sub
-        else -> NX.Gold
+        else -> NX.Blue
+    }
+    val c2 = when (status) {
+        VpnStatus.CONNECTED -> NX.Ok
+        VpnStatus.ERROR -> NX.Err
+        else -> NX.Cyan
     }
     val flash = remember { Animatable(0f) }
     LaunchedEffect(status) {
-        if (status == VpnStatus.CONNECTED) {
+        if (status == VpnStatus.CONNECTED && animate) {
             flash.snapTo(1f)
-            flash.animateTo(0f, tween(1200))
+            flash.animateTo(0f, tween(1100))
         } else {
             flash.snapTo(0f)
         }
     }
-    val spin: State<Float>? = if (busy) rememberSpin() else null
+    val spin: State<Float>? = if (busy && animate) rememberSpin() else null
 
     Box(modifier = Modifier.size(ringSize), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -67,75 +72,62 @@ fun ConnectRing(status: VpnStatus, ringSize: Dp, canTap: Boolean, onClick: () ->
             val a = spin?.value ?: 0f
             val f = flash.value
 
-            // faint circuit grid
-            val grid = NX.Sub.copy(alpha = 0.16f)
-            val step = s / 8f
-            for (i in 1..7) {
-                drawLine(grid, Offset(i * step, 0f), Offset(i * step, s), strokeWidth = 1f)
-                drawLine(grid, Offset(0f, i * step), Offset(s, i * step), strokeWidth = 1f)
-            }
-            for (i in 1..7) {
-                for (j in 1..7) {
-                    val p = Offset(i * step, j * step)
-                    val dx = p.x - c.x
-                    val dy = p.y - c.y
-                    if (dx * dx + dy * dy > (s * 0.46f) * (s * 0.46f)) {
-                        drawCircle(NX.Sub.copy(alpha = 0.35f), radius = 2.5f, center = p)
-                    }
-                }
-            }
-            // hide the grid inside the rings
-            drawCircle(NX.Bg, radius = s * 0.485f, center = c)
-
-            val dotted = Stroke(
-                width = s * 0.012f,
-                cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, s * 0.028f), 0f)
-            )
-            rotate(a, c) {
-                drawCircle(accent.copy(alpha = 0.55f), radius = s * 0.465f, center = c, style = dotted)
-            }
-            drawCircle(NX.Silver.copy(alpha = 0.5f), radius = s * 0.42f, center = c, style = Stroke(width = s * 0.004f))
-            rotate(-a, c) {
-                drawCircle(accent.copy(alpha = 0.45f), radius = s * 0.355f, center = c, style = dotted)
-            }
-            // accent ring with soft glow
+            // outer glow
             drawCircle(
-                accent.copy(alpha = 0.16f + 0.35f * f),
-                radius = s * 0.30f + s * 0.02f * f,
-                center = c,
-                style = Stroke(width = s * 0.05f)
-            )
-            drawCircle(accent, radius = s * 0.29f, center = c, style = Stroke(width = s * 0.012f))
-            // button face
-            drawCircle(
-                brush = Brush.radialGradient(listOf(NX.Navy, NX.Bg), center = c, radius = s * 0.27f),
-                radius = s * 0.27f,
+                brush = Brush.radialGradient(
+                    listOf(c1.copy(alpha = 0.34f + 0.2f * f), Color.Transparent),
+                    center = c,
+                    radius = s * 0.5f
+                ),
+                radius = s * 0.5f,
                 center = c
             )
-            // power glyph
-            val r = s * 0.095f
-            val w = s * 0.032f
-            drawArc(
-                color = accent,
-                startAngle = -60f,
-                sweepAngle = 300f,
-                useCenter = false,
-                topLeft = Offset(c.x - r, c.y - r),
-                size = Size(2f * r, 2f * r),
-                style = Stroke(width = w, cap = StrokeCap.Round)
+            // faint outer ring
+            drawCircle(c2.copy(alpha = 0.22f), radius = s * 0.455f, center = c, style = Stroke(width = s * 0.006f))
+            // main neon ring
+            rotate(a, c) {
+                drawCircle(
+                    brush = Brush.sweepGradient(listOf(c1, c2, c1), center = c),
+                    radius = s * 0.37f,
+                    center = c,
+                    style = Stroke(width = s * 0.05f)
+                )
+            }
+            // inner glow of the ring
+            drawCircle(c1.copy(alpha = 0.16f + 0.2f * f), radius = s * 0.37f, center = c, style = Stroke(width = s * 0.11f))
+            // dark disc
+            drawCircle(
+                brush = Brush.radialGradient(listOf(NX.Navy, NX.Bg), center = c, radius = s * 0.33f),
+                radius = s * 0.33f,
+                center = c
             )
-            drawLine(
-                accent,
-                Offset(c.x, c.y - r * 1.3f),
-                Offset(c.x, c.y - r * 0.15f),
-                strokeWidth = w,
-                cap = StrokeCap.Round
-            )
+            // power glyph (soft glow, then sharp line)
+            val r = s * 0.115f
+            val w = s * 0.04f
+            for (pass in 0..1) {
+                val col = if (pass == 0) c2.copy(alpha = 0.28f) else c2
+                val ww = if (pass == 0) w * 2.6f else w
+                drawArc(
+                    color = col,
+                    startAngle = -55f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    topLeft = Offset(c.x - r, c.y - r),
+                    size = Size(2f * r, 2f * r),
+                    style = Stroke(width = ww, cap = StrokeCap.Round)
+                )
+                drawLine(
+                    col,
+                    Offset(c.x, c.y - r * 1.25f),
+                    Offset(c.x, c.y - r * 0.1f),
+                    strokeWidth = ww,
+                    cap = StrokeCap.Round
+                )
+            }
         }
         Box(
             modifier = Modifier
-                .size(ringSize * 0.54f)
+                .size(ringSize * 0.6f)
                 .clip(CircleShape)
                 .clickable(enabled = canTap) { onClick() }
         )
