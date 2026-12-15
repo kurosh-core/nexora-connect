@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -39,15 +40,21 @@ import androidx.compose.ui.unit.sp
 fun NxCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    glow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     val m = if (onClick != null) modifier.clip(shape).clickable(onClick = onClick) else modifier
+    val border = if (glow) {
+        BorderStroke(1.5.dp, Brush.linearGradient(listOf(NX.Blue, NX.Cyan)))
+    } else {
+        BorderStroke(1.dp, NX.Border)
+    }
     Card(
         modifier = m.fillMaxWidth(),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = NX.Card),
-        border = BorderStroke(1.dp, NX.Border)
+        border = border
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), content = content)
     }
@@ -57,7 +64,7 @@ fun NxCard(
 fun SectionTitle(text: String) {
     Text(
         text,
-        color = NX.Gold,
+        color = NX.Cyan,
         fontSize = 14.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(bottom = 8.dp)
@@ -66,7 +73,7 @@ fun SectionTitle(text: String) {
 
 @Composable
 fun Note(text: String, color: Color = NX.Warn) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -108,8 +115,8 @@ fun SwitchRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean)
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = NX.Gold,
+                checkedThumbColor = Color.White,
+                checkedTrackColor = NX.Blue,
                 uncheckedThumbColor = NX.Sub,
                 uncheckedTrackColor = NX.Navy
             )
@@ -138,15 +145,15 @@ fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onSelect: (
                     .weight(1f)
                     .heightIn(min = 44.dp)
                     .clip(shape)
-                    .background(if (sel) NX.Gold else NX.Navy)
-                    .border(1.dp, if (sel) NX.Gold else NX.Border, shape)
+                    .background(if (sel) NX.Blue else NX.Navy)
+                    .border(1.dp, if (sel) NX.Cyan else NX.Border, shape)
                     .clickable { onSelect(value) }
                     .padding(8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     label,
-                    color = if (sel) Color.Black else NX.Tx,
+                    color = if (sel) Color.White else NX.Tx,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
                     maxLines = 2
@@ -163,5 +170,42 @@ fun PrefChoice(key: String, def: String, options: List<Pair<String, String>>) {
     ChoiceRow(options, sel) {
         sel = it
         Prefs.putString(ctx, key, it)
+    }
+}
+
+@Composable
+fun PillChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) NX.Blue else NX.Navy)
+            .border(1.dp, if (selected) NX.Cyan else NX.Border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp)
+    ) {
+        Text(
+            text,
+            color = if (selected) Color.White else NX.Sub,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+fun GlowButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val colors = if (enabled) listOf(NX.Blue, NX.Cyan) else listOf(NX.Border, NX.Border)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(Brush.horizontalGradient(colors))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 14.dp, horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
     }
 }
