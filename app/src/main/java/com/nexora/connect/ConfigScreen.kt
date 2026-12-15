@@ -4,450 +4,898 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private fun readClipboard(ctx: Context): String {
+private fun readLimited(ctx: Context, uri: Uri): String? {
+    val stream = ctx.contentResolver.openInputStream(uri) ?: return null
+    stream.bufferedReader().use { r ->
+        val sb = StringBuilder()
+        val buf = CharArray(8192)
+        var n = r.read(buf)
+        while (n >= 0) {
+            sb.append(buf, 0, n)
+            if (sb.length > 2000000) return null
+            n = r.read(buf)
+        }
+        return sb.toString()
+    }
+}
+
+private fun decodeQr(ctx: Context, uri: Uri): String? {
     return try {
-        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim() ?: ""
+        val bounds = BitmapFactory.Options()
+        bounds.inJustDecodeBounds = true
+        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val big = maxOf(bounds.outWidth, bounds.outHeight)
+        val opts = BitmapFactory.Options()
+        opts.inSampleSize = if (big > 1600) big / 1600 else 1
+        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: return null
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w * h)
+        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+        val source = RGBLuminanceSource(w, h, pixels)
+        val hints = HashMap<DecodeHintType, Any>()
+        hints[DecodeHintType.POSSIBLE_FORMATS] = listOf(BarcodeFormat.QR_CODE)
+        hints[DecodeHintType.TRY_HARDER] = true
+        MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
     } catch (e: Exception) {
-        ""
+        null
     }
 }
 
-private fun writeClipboard(ctx: Context, label: String, text: String) {
-    try {
-        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    } catch (e: Exception) {
-    }
-}
-
-private fun startVpnFromConfig(ctx: Context, profileId: String) {
-    val i = Intent(ctx, NexoraVpnService::class.java)
-        .setAction(NexoraVpnService.ACTION_START)
-        .putExtra(NexoraVpnService.EXTRA_PROFILE, profileId)
-    ContextCompat.startForegroundService(ctx, i)
-}
-
-private fun parseClipboardProfiles(raw: String): List<Profile> {
-    if (raw.isEmpty()) return emptyList()
-    val trimmed = raw.trim()
-    if (trimmed.startsWith("{")) {
-        val jr = ConfigParser.parseJson(trimmed)
-        if (jr is ParseResult.Ok) return listOf(jr.p)
-    }
-    val out = ArrayList<Profile>()
-    for (line in trimmed.lines()) {
-        val item = line.trim()
-        if (item.isEmpty()) continue
-        val pr = ConfigParser.parseLink(item)
-        if (pr is ParseResult.Ok) out.add(pr.p)
-    }
-    return out
+private fun subErrRes(key: String): Int = when (key) {
+    "cf_err_sub_status" -> R.string.cf_err_sub_status
+    "cf_err_sub_big" -> R.string.cf_err_sub_big
+    else -> R.string.cf_err_sub_network
 }
 
 @Composable
-private fun FilterChipTab(
-    title: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val bg = if (selected) NxPalette.ElectricBlue else NxPalette.CardBg
-    val fg = if (selected) NxPalette.TextPrimary else NxPalette.TextSecondary
-    Box(
-        modifier = modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .border(
-                width = 1.dp,
-                color = if (selected) NxPalette.NeonCyan else NxPalette.ElectricBlue.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(12.dp)
-            )
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = title,
-            color = fg,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
-        )
-    }
+private fun reasonText(e: ParseResult.Err): String = when (e.key) {
+    "pr_scheme" -> stringResource(R.string.pr_scheme, e.arg)
+    "pr_uri" -> stringResource(R.string.pr_uri)
+    "pr_uuid" -> stringResource(R.string.pr_uuid)
+    "pr_port" -> stringResource(R.string.pr_port)
+    "pr_host" -> stringResource(R.string.pr_host)
+    "pr_transport" -> stringResource(R.string.pr_transport, e.arg)
+    "pr_security" -> stringResource(R.string.pr_security, e.arg)
+    "pr_param" -> stringResource(R.string.pr_param, e.arg)
+    "pr_cipher" -> stringResource(R.string.pr_cipher, e.arg)
+    "pr_json" -> stringResource(R.string.pr_json)
+    "pr_no_outbound" -> stringResource(R.string.pr_no_outbound)
+    else -> stringResource(R.string.pr_not_config)
 }
+
+// Computed once per list change so scrolling stays smooth.
+private class Metric(val score: Float?, val stab: Int, val jitter: Int, val label: String)
 
 @Composable
 fun ConfigScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val vpn by VpnState.flow.collectAsState()
+    val locked = vpn.status != VpnStatus.DISCONNECTED && vpn.status != VpnStatus.ERROR
+    val connect = rememberConnector()
+
     var profiles by remember { mutableStateOf(ProfileStore.load(ctx)) }
-    var search by remember { mutableStateOf("") }
-    var filterTab by remember { mutableIntStateOf(0) }
-    var testingAll by remember { mutableStateOf(false) }
-    var bannerMsg by remember { mutableStateOf("") }
+    var favs by remember { mutableStateOf(Favs.all(ctx)) }
+    var tick by remember { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf("all") }
+    var sort by rememberSaveable { mutableStateOf("default") }
+    var busy by remember { mutableStateOf(false) }
+    var msgRes by remember { mutableStateOf<Int?>(null) }
+    var infoText by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<List<ParseResult>>(emptyList()) }
+    var measuring by remember { mutableStateOf(setOf<String>()) }
+    var testDone by remember { mutableIntStateOf(0) }
+    var testTotal by remember { mutableIntStateOf(0) }
+    var geoBusy by remember { mutableStateOf(setOf<String>()) }
+    var geoFailed by remember { mutableStateOf(setOf<String>()) }
+    var renameId by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleteId by remember { mutableStateOf<String?>(null) }
+    var consentFor by remember { mutableStateOf<List<String>?>(null) }
+    var qrId by remember { mutableStateOf<String?>(null) }
+    var detailId by remember { mutableStateOf<String?>(null) }
+    var shareId by remember { mutableStateOf<String?>(null) }
+    var showImport by remember { mutableStateOf(false) }
+    var showSub by remember { mutableStateOf(false) }
+    var subText by remember { mutableStateOf("") }
+    var probing by remember { mutableStateOf(false) }
 
-    fun reload() {
-        profiles = ProfileStore.load(ctx)
-    }
+    val reload: () -> Unit = { profiles = ProfileStore.load(ctx) }
 
-    fun markPreferred(id: String) {
-        ProfileStore.setPreferred(ctx, id)
-        reload()
-    }
-
-    val bestId = remember(profiles) {
-        profiles.filter { it.latency != null && it.latency.state == "ok" && it.latency.avgMs > 0 }
-            .minByOrNull { p ->
-                val l = p.latency!!
-                l.avgMs + (l.lossPct * 25) + ((l.maxMs - l.minMs) * 2)
-            }?.id
-    }
-
-    val visibleProfiles = remember(profiles, search, filterTab) {
-        val q = search.trim().lowercase()
-        val base = profiles.filter { p ->
-            val tabOk = when (filterTab) {
-                2 -> p.latency?.state == "ok" && p.latency.lossPct == 0
-                else -> true
-            }
-            val searchOk = if (q.isEmpty()) true else {
-                p.name.lowercase().contains(q) ||
-                    p.protocol.lowercase().contains(q) ||
-                    p.host.lowercase().contains(q) ||
-                    (p.geo?.country?.lowercase()?.contains(q) == true) ||
-                    (p.geo?.city?.lowercase()?.contains(q) == true)
-            }
-            tabOk && searchOk
+    // Tests the given servers (direct TCP connect time, jitter, loss) and stores real results.
+    val testIds: (List<String>, Int) -> Unit = { ids, samples ->
+        val todo = profiles.filter { p ->
+            p.id in ids && p.id !in measuring && p.host.isNotEmpty() && p.port > 0
         }
-        if (filterTab == 1) {
-            base.sortedBy { p ->
-                val l = p.latency
-                if (l != null && l.state == "ok" && l.avgMs > 0) {
-                    l.avgMs + (l.lossPct * 25) + ((l.maxMs - l.minMs) * 2)
+        if (todo.isNotEmpty() && !locked) {
+            measuring = measuring + todo.map { it.id }
+            testDone = 0
+            testTotal = todo.size
+            scope.launch {
+                Health.testMany(todo, samples, 3000) { p, fp ->
+                    ProfileStore.update(ctx, p.id) { it.copy(latency = fp.latency) }
+                    Health.record(ctx, p.id, fp)
+                    measuring = measuring - p.id
+                    testDone += 1
+                }
+                reload()
+                tick += 1
+                testTotal = 0
+            }
+        }
+    }
+
+    val probeTunnel: () -> Unit = {
+        if (!probing) {
+            probing = true
+            scope.launch {
+                val p = withContext(Dispatchers.IO) { TunnelProbe.measure(5) }
+                if (p != null) {
+                    VpnState.update {
+                        it.copy(
+                            pingMs = p.avgMs, pingMinMs = p.minMs, pingMaxMs = p.maxMs,
+                            pingLossPct = p.lossPct
+                        )
+                    }
+                }
+                probing = false
+            }
+        }
+    }
+
+    val geoRun: (List<String>) -> Unit = { ids ->
+        val todo = ids.filter { id -> id !in geoBusy && profiles.any { it.id == id && it.host.isNotEmpty() } }
+        if (todo.isNotEmpty()) {
+            geoBusy = geoBusy + todo
+            geoFailed = geoFailed - todo.toSet()
+            scope.launch {
+                for (id in todo) {
+                    val p = profiles.firstOrNull { it.id == id }
+                    if (p != null) {
+                        val g = Net.geolocate(p.host)
+                        if (g != null) {
+                            ProfileStore.update(ctx, id) { it.copy(geo = g) }
+                            reload()
+                        } else {
+                            geoFailed = geoFailed + id
+                        }
+                    }
+                    geoBusy = geoBusy - id
+                }
+            }
+        }
+    }
+
+    val requestGeo: (List<String>, Boolean) -> Unit = { ids, explicit ->
+        when (Prefs.getString(ctx, "geo_consent", "")) {
+            "yes" -> geoRun(ids)
+            "" -> consentFor = ids
+            else -> if (explicit) consentFor = ids
+        }
+    }
+
+    val process: (String) -> Unit = { text ->
+        val t = text.trim()
+        msgRes = null
+        infoText = null
+        if (t.isEmpty()) {
+            msgRes = R.string.cf_err_empty
+        } else if (t.startsWith("http://", ignoreCase = true)) {
+            msgRes = R.string.cf_err_http
+        } else if (t.startsWith("https://", ignoreCase = true) && !t.any { it.isWhitespace() }) {
+            busy = true
+            scope.launch {
+                val r = Net.fetchSubscription(t)
+                busy = false
+                val body = r.first
+                if (body == null) {
+                    msgRes = subErrRes(r.second)
                 } else {
-                    Int.MAX_VALUE
+                    pending = ConfigParser.parseSubscriptionBody(body)
+                    if (pending.isEmpty()) msgRes = R.string.cf_err_nothing
                 }
             }
         } else {
-            base
+            pending = ConfigParser.parseText(t)
+            if (pending.isEmpty()) msgRes = R.string.cf_err_nothing
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(NxPalette.BgMain)) {
-        CyberGlobeBackground()
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { res ->
+        val c = res.contents
+        if (c != null) process(c)
+    }
+    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val t = withContext(Dispatchers.IO) {
+                    try { readLimited(ctx, uri) } catch (e: Exception) { null }
+                }
+                if (t == null) msgRes = R.string.cf_err_file else process(t)
+            }
+        }
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val t = withContext(Dispatchers.IO) { decodeQr(ctx, uri) }
+                if (t == null) msgRes = R.string.cf_qr_none else process(t)
+            }
+        }
+    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.cfg_title),
-                color = NxPalette.TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold
+    val save: () -> Unit = {
+        val ok = pending.filterIsInstance<ParseResult.Ok>().map { it.p }
+        val ids = ProfileStore.addAll(ctx, ok)
+        reload()
+        pending = emptyList()
+        val dup = ok.size - ids.size
+        infoText = if (dup > 0) ctx.getString(R.string.cf_dup, dup) else ctx.getString(R.string.cf_added, ids.size)
+        if (ids.isNotEmpty() && ids.size <= 20) {
+            testIds(ids, 4)
+            requestGeo(ids, false)
+        }
+    }
+
+    // Configs that have no country yet get their flag automatically (only if lookups were allowed).
+    LaunchedEffect(Unit) {
+        if (Prefs.getString(ctx, "geo_consent", "") == "yes") {
+            val missing = profiles.filter { it.geo == null && it.host.isNotEmpty() }.map { it.id }.take(20)
+            if (missing.isNotEmpty()) geoRun(missing)
+        }
+    }
+
+    val metrics = remember(profiles, tick) {
+        profiles.associate { p ->
+            p.id to Metric(
+                Health.score(ctx, p),
+                Health.stability(ctx, p.id),
+                Health.jitterOf(ctx, p.id),
+                Health.label(ctx, p)
             )
+        }
+    }
+    val bestId = remember(profiles, tick) { Health.best(ctx, profiles)?.id }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val q = query.trim().lowercase()
+    val base = if (q.isEmpty()) profiles else profiles.filter { p ->
+        p.name.lowercase().contains(q) || p.host.lowercase().contains(q) ||
+            p.protocol.contains(q) || (p.geo?.country ?: "").lowercase().contains(q) ||
+            (p.geo?.city ?: "").lowercase().contains(q)
+    }
+    val byFilter = when (filter) {
+        "rec" -> base.filter { metrics[it.id]?.score != null }
+            .sortedBy { metrics[it.id]?.score ?: Float.MAX_VALUE }.take(3)
+        "fast" -> base.filter { it.latency?.state == "ok" }
+            .sortedBy { it.latency?.avgMs ?: Int.MAX_VALUE }
+        "fav" -> base.filter { it.id in favs }
+        "stable" -> base.filter { (metrics[it.id]?.stab ?: -1) >= 70 }
+        else -> base
+    }
+    val shown = when (sort) {
+        "ping" -> byFilter.sortedBy { p -> p.latency?.takeIf { it.state == "ok" }?.avgMs ?: Int.MAX_VALUE }
+        "stab" -> byFilter.sortedByDescending { metrics[it.id]?.stab ?: -1 }
+        "az" -> byFilter.sortedBy { it.name.lowercase() }
+        else -> byFilter
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.u2_cfg_title),
+                color = NX.Tx,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = NX.Cyan, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            }
+            IconButton(onClick = { showSearch = !showSearch; if (!showSearch) query = "" }) {
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.cf_search), tint = NX.Tx)
+            }
+            IconButton(
+                onClick = { testIds(profiles.map { it.id }, 4) },
+                enabled = !locked && testTotal == 0
             ) {
-                FilterChipTab(
-                    title = stringResource(R.string.cfg_all),
-                    selected = filterTab == 0,
-                    modifier = Modifier.weight(1f),
-                    onClick = { filterTab = 0 }
-                )
-                FilterChipTab(
-                    title = stringResource(R.string.cfg_fast),
-                    selected = filterTab == 1,
-                    modifier = Modifier.weight(1f),
-                    onClick = { filterTab = 1 }
-                )
-                FilterChipTab(
-                    title = stringResource(R.string.cfg_fav),
-                    selected = filterTab == 2,
-                    modifier = Modifier.weight(1f),
-                    onClick = { filterTab = 2 }
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.u2_refresh),
+                    tint = if (locked) NX.Border else NX.Tx
                 )
             }
+            IconButton(onClick = { showImport = true }, enabled = !locked && !busy) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.cf_add_btn),
+                    tint = if (locked) NX.Border else NX.Cyan
+                )
+            }
+        }
 
+        if (showSearch) {
             OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = {
-                    Text(
-                        stringResource(R.string.cfg_search_hint),
-                        color = NxPalette.TextSecondary,
-                        fontSize = 12.sp
-                    )
-                },
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.u2_search_hint), fontSize = 13.sp) },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NxPalette.NeonCyan,
-                    unfocusedBorderColor = NxPalette.ElectricBlue.copy(alpha = 0.35f),
-                    focusedTextColor = NxPalette.TextPrimary,
-                    unfocusedTextColor = NxPalette.TextPrimary,
-                    focusedContainerColor = NxPalette.CardBg.copy(alpha = 0.85f),
-                    unfocusedContainerColor = NxPalette.CardBg.copy(alpha = 0.70f)
-                ),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val clipEmptyMsg = stringResource(R.string.cfg_clip_empty)
-                val importedMsg = stringResource(R.string.cfg_imported)
-                Button(
-                    onClick = {
-                        val raw = readClipboard(ctx)
-                        val parsed = parseClipboardProfiles(raw)
-                        if (parsed.isEmpty()) {
-                            bannerMsg = clipEmptyMsg
-                        } else {
-                            ProfileStore.addAll(ctx, parsed)
-                            reload()
-                            bannerMsg = importedMsg
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = NxPalette.ElectricBlue,
-                        contentColor = NxPalette.TextPrimary
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(stringResource(R.string.cfg_add_clip), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillChip(stringResource(R.string.u2_f_all), filter == "all") { filter = "all" }
+            PillChip(stringResource(R.string.u2_f_rec), filter == "rec") { filter = "rec" }
+            PillChip(stringResource(R.string.u2_f_fast), filter == "fast") { filter = "fast" }
+            PillChip(stringResource(R.string.u2_f_fav), filter == "fav") { filter = "fav" }
+            PillChip(stringResource(R.string.u2_f_stable), filter == "stable") { filter = "stable" }
+        }
+        ChoiceRow(
+            listOf(
+                "default" to stringResource(R.string.u2_sort_def),
+                "ping" to stringResource(R.string.u2_sort_ping),
+                "stab" to stringResource(R.string.u2_sort_stab),
+                "az" to stringResource(R.string.u2_sort_name)
+            ),
+            sort
+        ) { sort = it }
 
-                OutlinedButton(
-                    onClick = {
-                        if (!testingAll) {
-                            testingAll = true
-                            scope.launch {
-                                val targets = ProfileStore.load(ctx).filter { it.host.isNotEmpty() }.take(15)
-                                withContext(Dispatchers.IO) {
-                                    coroutineScope {
-                                        targets.map { p ->
-                                            async {
-                                                val lat = Net.measure(p.host, p.port, 3)
-                                                ProfileStore.update(ctx, p.id) { it.copy(latency = lat) }
-                                            }
-                                        }.awaitAll()
-                                    }
-                                }
-                                reload()
-                                testingAll = false
-                            }
-                        }
-                    },
-                    enabled = !testingAll,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (testingAll) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NxPalette.NeonCyan, strokeWidth = 2.dp)
-                    } else {
-                        Text(stringResource(R.string.cfg_test_all), fontSize = 12.sp, maxLines = 1)
+        if (testTotal > 0) {
+            Note(stringResource(R.string.u2_testing_all, testDone, testTotal), NX.Cyan)
+        }
+        if (locked) Note(stringResource(R.string.cf_locked), NX.Warn)
+        msgRes?.let { m -> Note(stringResource(m), NX.Err) }
+        infoText?.let { t -> Note(t, NX.Cyan) }
+
+        if (pending.isNotEmpty()) {
+            val oks = pending.filterIsInstance<ParseResult.Ok>()
+            NxCard(glow = true) {
+                SectionTitle(stringResource(R.string.cf_preview))
+                pending.take(20).forEach { r ->
+                    when (r) {
+                        is ParseResult.Ok -> Text(
+                            r.p.name + "  " + r.p.protocol.uppercase() + "  " + r.p.host + ":" + r.p.port,
+                            color = NX.Ok, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                        is ParseResult.Err -> Text(
+                            reasonText(r), color = NX.Err, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp)
+                        )
                     }
                 }
-            }
-
-            if (bannerMsg.isNotEmpty()) {
-                Text(bannerMsg, color = NxPalette.NeonCyan, fontSize = 12.sp)
-            }
-
-            if (visibleProfiles.isEmpty()) {
-                GlassCyberCard {
-                    Text(
-                        text = stringResource(R.string.cfg_empty),
-                        color = NxPalette.TextSecondary,
-                        fontSize = 13.sp
+                if (pending.size > 20) {
+                    Text(stringResource(R.string.cf_more, pending.size - 20), color = NX.Sub, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { pending = emptyList() }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.cancel), maxLines = 1)
+                    }
+                    GlowButton(
+                        text = stringResource(R.string.cf_save, oks.size),
+                        modifier = Modifier.weight(1f),
+                        enabled = oks.isNotEmpty(),
+                        onClick = save
                     )
                 }
-            } else {
-                visibleProfiles.forEach { p ->
-                    val isSelected = p.preferred || p.id == bestId
-                    val isBest = p.id == bestId
-                    val lat = p.latency
-                    val pingColor = when {
-                        lat == null || lat.state != "ok" -> NxPalette.TextSecondary
-                        lat.avgMs <= 120 -> NxPalette.Success
-                        lat.avgMs <= 280 -> NxPalette.PremiumGold
-                        else -> NxPalette.Error
-                    }
-                    val pingText = if (lat != null && lat.state == "ok" && lat.avgMs > 0) {
-                        lat.avgMs.toString() + " ms"
-                    } else {
-                        "-"
-                    }
-                    val copiedText = stringResource(R.string.cfg_copied)
-
-                    GlassCyberCard(
-                        accent = if (isSelected) NxPalette.NeonCyan else NxPalette.ElectricBlue,
-                        selected = p.preferred,
-                        modifier = Modifier.clickable { markPreferred(p.id) }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val g = p.geo
-                            if (g != null && g.code.isNotEmpty()) {
-                                FlagBadge(g.code, g.flag, 28)
-                                Spacer(Modifier.width(10.dp))
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = p.name.ifBlank { p.host },
-                                    color = NxPalette.TextPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = pingText,
-                                        color = pingColor,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = p.protocol.uppercase(),
-                                        color = NxPalette.NeonCyan,
-                                        fontSize = 11.sp
-                                    )
-                                    if (g != null && g.country.isNotEmpty()) {
-                                        Text(
-                                            text = g.country,
-                                            color = NxPalette.TextSecondary,
-                                            fontSize = 11.sp,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (isBest) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(NxPalette.Success.copy(alpha = 0.16f))
-                                        .border(1.dp, NxPalette.Success.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.cfg_best_choice),
-                                        color = NxPalette.Success,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    markPreferred(p.id)
-                                    startVpnFromConfig(ctx, p.id)
-                                },
-                                modifier = Modifier.weight(1f).height(34.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) {
-                                Text(stringResource(R.string.cfg_connect), fontSize = 11.sp, maxLines = 1)
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    writeClipboard(ctx, "NEXORA", p.raw)
-                                    bannerMsg = copiedText
-                                },
-                                modifier = Modifier.weight(1f).height(34.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) {
-                                Text(stringResource(R.string.cfg_copy), fontSize = 11.sp, maxLines = 1)
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    ProfileStore.delete(ctx, p.id)
-                                    reload()
-                                },
-                                modifier = Modifier.weight(1f).height(34.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) {
-                                Text(stringResource(R.string.cfg_delete), color = NxPalette.Error, fontSize = 11.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
             }
+        }
 
-            Box(
+        if (profiles.isEmpty()) {
+            NxCard { Text(stringResource(R.string.cf_empty), color = NX.Sub, fontSize = 14.sp) }
+        } else if (shown.isEmpty()) {
+            NxCard { Text(stringResource(R.string.u2_empty_filter), color = NX.Sub, fontSize = 14.sp) }
+        }
+
+        shown.forEach { p ->
+            val isActive = locked && vpn.profileId == p.id
+            val m = metrics[p.id] ?: Metric(null, -1, 0, "unknown")
+            ServerCard(
+                p = p,
+                m = m,
+                isBest = p.id == bestId && m.score != null,
+                isFav = p.id in favs,
+                isActive = isActive,
+                connected = isActive && vpn.status == VpnStatus.CONNECTED,
+                livePing = if (isActive) vpn.pingMs else -1,
+                measuring = p.id in measuring || (isActive && probing),
+                geoBusy = p.id in geoBusy,
+                geoFailed = p.id in geoFailed,
+                locked = locked,
+                onConnect = { connect(p) },
+                onFav = { favs = Favs.toggle(ctx, p.id) },
+                onSelect = { ProfileStore.setPreferred(ctx, p.id); reload() },
+                onTest = { if (isActive) probeTunnel() else testIds(listOf(p.id), 5) },
+                onQr = { qrId = p.id },
+                onShare = { shareId = p.id },
+                onRename = { renameText = p.name; renameId = p.id },
+                onDetails = { detailId = p.id },
+                onDelete = { deleteId = p.id },
+                onLocation = { requestGeo(listOf(p.id), true) },
+                onCopy = {
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("config", p.raw))
+                    Toast.makeText(ctx, ctx.getString(R.string.cf_copied), Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        if (vpn.status == VpnStatus.CONNECTED) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(NxPalette.CardBg.copy(alpha = 0.9f))
-                    .border(1.dp, NxPalette.Success.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(NX.Ok.copy(alpha = 0.10f))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Box(modifier = Modifier.size(9.dp).background(NX.Ok, androidx.compose.foundation.shape.CircleShape))
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(R.string.u2_banner_ok), color = NX.Ok, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+
+    if (showImport) {
+        AlertDialog(
+            onDismissRequest = { showImport = false },
+            title = { Text(stringResource(R.string.cf_menu_title)) },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        showImport = false
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val t = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() ?: ""
+                        if (t.isBlank()) msgRes = R.string.cf_clip_empty else process(t)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.cf_imp_clip), modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    }
+                    TextButton(onClick = {
+                        showImport = false
+                        scanLauncher.launch(
+                            ScanOptions()
+                                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                .setBeepEnabled(false)
+                                .setOrientationLocked(false)
+                                .setCaptureActivity(PortraitCaptureActivity::class.java)
+                                .setPrompt("")
+                        )
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.cf_imp_scan), modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    }
+                    TextButton(onClick = {
+                        showImport = false
+                        galleryLauncher.launch("image/*")
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.cf_imp_gallery), modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    }
+                    TextButton(onClick = {
+                        showImport = false
+                        fileLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.cf_imp_file), modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    }
+                    TextButton(onClick = {
+                        showImport = false
+                        subText = ""
+                        showSub = true
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.cf_imp_sub), modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showImport = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (showSub) {
+        AlertDialog(
+            onDismissRequest = { showSub = false },
+            title = { Text(stringResource(R.string.cf_sub_title)) },
+            text = {
+                OutlinedTextField(
+                    value = subText,
+                    onValueChange = { subText = it },
+                    placeholder = { Text(stringResource(R.string.cf_sub_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSub = false
+                    process(subText)
+                }) { Text(stringResource(R.string.cf_import)) }
+            },
+            dismissButton = { TextButton(onClick = { showSub = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (renameId != null) {
+        AlertDialog(
+            onDismissRequest = { renameId = null },
+            title = { Text(stringResource(R.string.cf_rename)) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it.take(60) },
+                    label = { Text(stringResource(R.string.cf_name)) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = renameId
+                    if (id != null && renameText.isNotBlank()) {
+                        ProfileStore.update(ctx, id) { it.copy(name = renameText.trim()) }
+                        reload()
+                    }
+                    renameId = null
+                }) { Text(stringResource(R.string.confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { renameId = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (deleteId != null) {
+        AlertDialog(
+            onDismissRequest = { deleteId = null },
+            title = { Text(stringResource(R.string.cf_delete_title)) },
+            text = { Text(stringResource(R.string.cf_delete_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = deleteId
+                    if (id != null) {
+                        ProfileStore.delete(ctx, id)
+                        Health.forget(ctx, id)
+                        if (id in favs) favs = Favs.toggle(ctx, id)
+                        reload()
+                    }
+                    deleteId = null
+                }) { Text(stringResource(R.string.cf_delete), color = NX.Err) }
+            },
+            dismissButton = { TextButton(onClick = { deleteId = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    val shareP = profiles.firstOrNull { it.id == shareId }
+    if (shareId != null && shareP != null) {
+        AlertDialog(
+            onDismissRequest = { shareId = null },
+            title = { Text(stringResource(R.string.cf_share_title)) },
+            text = { Text(stringResource(R.string.cf_share_warn)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val i = Intent(Intent.ACTION_SEND)
+                    i.type = "text/plain"
+                    i.putExtra(Intent.EXTRA_TEXT, shareP.raw)
+                    shareId = null
+                    ctx.startActivity(Intent.createChooser(i, null))
+                }) { Text(stringResource(R.string.cf_share)) }
+            },
+            dismissButton = { TextButton(onClick = { shareId = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    val detP = profiles.firstOrNull { it.id == detailId }
+    if (detailId != null && detP != null) {
+        val dm = metrics[detP.id]
+        AlertDialog(
+            onDismissRequest = { detailId = null },
+            title = { Text(detP.name, maxLines = 2) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    InfoLine(stringResource(R.string.cf_d_protocol), ConfigParser.badge(detP), NX.Tx)
+                    if (detP.host.isNotEmpty()) {
+                        InfoLine(stringResource(R.string.cf_d_server), detP.host + ":" + detP.port, NX.Tx)
+                    }
+                    val g = detP.geo
+                    if (g != null) {
+                        InfoLine(stringResource(R.string.cf_location), g.flag + " " + g.country, NX.Tx)
+                        InfoLine(stringResource(R.string.hm_server_ip), g.ip, NX.Tx)
+                    }
+                    val l = detP.latency
+                    if (l != null && l.state == "ok") {
+                        InfoLine(
+                            stringResource(R.string.cf_d_tcp),
+                            l.minMs.toString() + " / " + l.avgMs + " / " + l.maxMs + " ms",
+                            NX.Tx
+                        )
+                        InfoLine(stringResource(R.string.u2_jitter), (dm?.jitter ?: 0).toString() + " ms", NX.Tx)
+                        InfoLine(stringResource(R.string.cf_d_loss), l.lossPct.toString() + "%", NX.Tx)
+                        InfoLine(stringResource(R.string.cf_d_dns), l.dnsMs.toString() + " ms", NX.Tx)
+                        val t = SimpleDateFormat("HH:mm", Locale.US).format(Date(l.at))
+                        InfoLine(stringResource(R.string.cf_tested_at, t), "", NX.Sub)
+                    } else {
+                        InfoLine(stringResource(R.string.cf_d_tcp), stringResource(R.string.cf_d_none), NX.Sub)
+                    }
+                    val stab = dm?.stab ?: -1
+                    InfoLine(
+                        stringResource(R.string.u2_stability),
+                        if (stab >= 0) stab.toString() + "/100" else stringResource(R.string.u2_untested),
+                        NX.Tx
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.cf_d_note), color = NX.Sub, fontSize = 11.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { detailId = null }) { Text(stringResource(R.string.qr_close)) } }
+        )
+    }
+
+    val qrP = profiles.firstOrNull { it.id == qrId }
+    if (qrId != null && qrP != null) {
+        QrDialog(qrP.name, qrP.raw) { qrId = null }
+    }
+
+    val cf = consentFor
+    if (cf != null) {
+        AlertDialog(
+            onDismissRequest = { consentFor = null },
+            title = { Text(stringResource(R.string.cf_consent_title)) },
+            text = { Text(stringResource(R.string.u2_consent_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    Prefs.putString(ctx, "geo_consent", "yes")
+                    consentFor = null
+                    geoRun(cf)
+                }) { Text(stringResource(R.string.cf_allow)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    Prefs.putString(ctx, "geo_consent", "no")
+                    consentFor = null
+                }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MetricChip(text: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = 0.13f))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ServerCard(
+    p: Profile,
+    m: Metric,
+    isBest: Boolean,
+    isFav: Boolean,
+    isActive: Boolean,
+    connected: Boolean,
+    livePing: Int,
+    measuring: Boolean,
+    geoBusy: Boolean,
+    geoFailed: Boolean,
+    locked: Boolean,
+    onConnect: () -> Unit,
+    onFav: () -> Unit,
+    onSelect: () -> Unit,
+    onTest: () -> Unit,
+    onQr: () -> Unit,
+    onShare: () -> Unit,
+    onRename: () -> Unit,
+    onDetails: () -> Unit,
+    onDelete: () -> Unit,
+    onLocation: () -> Unit,
+    onCopy: () -> Unit
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val l = p.latency
+    val g = p.geo
+    val hasHost = p.host.isNotEmpty() && p.port > 0
+    val highlight = isBest || connected || p.preferred
+    val border = if (highlight) {
+        BorderStroke(1.5.dp, Brush.linearGradient(listOf(NX.Blue, NX.Cyan)))
+    } else {
+        BorderStroke(1.dp, NX.Border)
+    }
+    val place = if (g == null) "" else listOf(g.country, g.city).filter { it.isNotBlank() }.joinToString(" - ")
+    val online = connected || (l != null && l.state == "ok")
+    val pingText = when {
+        livePing >= 0 -> livePing.toString() + " ms"
+        l != null && l.state == "ok" -> l.avgMs.toString() + " ms"
+        else -> "-"
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().clip(shape),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = NX.Card),
+        border = border
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (g != null && g.code.isNotEmpty()) {
+                    FlagBadge(g.code, g.flag, 30)
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.cfg_stable_ok),
-                        color = NxPalette.Success,
+                        if (place.isNotEmpty()) place else p.name,
+                        color = NX.Tx,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        (if (place.isNotEmpty()) p.name + "  ·  " else "") + ConfigParser.badge(p),
+                        color = NX.Sub,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = stringResource(R.string.cfg_quality_good),
-                        color = NxPalette.TextSecondary,
-                        fontSize = 11.sp
+                }
+                if (isBest) {
+                    MetricChip(stringResource(R.string.u2_best), NX.Ok)
+                    Spacer(Modifier.width(4.dp))
+                }
+                IconButton(onClick = onFav) {
+                    Icon(
+                        Icons.Filled.Star,
+                        contentDescription = stringResource(R.string.u2_f_fav),
+                        tint = if (isFav) NX.Premium else NX.Border
                     )
+                }
+            }
+            if (geoBusy) {
+                Text(stringResource(R.string.cf_measuring), color = NX.Cyan, fontSize = 12.sp)
+            } else if (geoFailed && g == null) {
+                Text(stringResource(R.string.cf_geo_unavailable), color = NX.Sub, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (measuring) {
+                    MetricChip(stringResource(R.string.cf_testing), NX.Cyan)
+                } else {
+                    MetricChip(
+                        if (online) stringResource(R.string.u2_online) else if (l == null) stringResource(R.string.u2_untested) else stringResource(R.string.u2_offline),
+                        if (online) NX.Ok else if (l == null) NX.Sub else NX.Err
+                    )
+                    MetricChip(pingText, NX.Cyan)
+                    if (l != null && l.state == "ok") {
+                        MetricChip(stringResource(R.string.u2_jitter) + " " + m.jitter + " ms", NX.Blue)
+                        MetricChip(stringResource(R.string.u2_loss) + " " + l.lossPct + "%", if (l.lossPct == 0) NX.Ok else NX.Warn)
+                    }
+                    MetricChip(healthText(m.label), healthColor(m.label))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (connected) {
+                    MetricChip(stringResource(R.string.u2_connected_chip), NX.Ok)
+                } else {
+                    Button(
+                        onClick = onConnect,
+                        enabled = !locked && hasHost,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NX.Blue, contentColor = Color.White),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)
+                    ) { Text(stringResource(R.string.u2_connect), fontSize = 13.sp) }
+                }
+                Spacer(Modifier.weight(1f))
+                var menu by remember { mutableStateOf(false) }
+                IconButton(onClick = onShare) {
+                    Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.cf_share), tint = NX.Sub)
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.cf_menu_more), tint = NX.Sub)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cf_test_conn)) },
+                            enabled = hasHost && !measuring && (!locked || isActive),
+                            onClick = { menu = false; onTest() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cf_server_location)) },
+                            enabled = hasHost && !geoBusy,
+                            onClick = { menu = false; onLocation() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cf_details)) },
+                            onClick = { menu = false; onDetails() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cf_set_default)) },
+                            enabled = !locked && !p.preferred,
+                            onClick = { menu = false; onSelect() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("QR") },
+                            onClick = { menu = false; onQr() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cf_rename)) },
+                            enabled = !locked,
+                            onClick = { menu = false; onRename() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cf_copy)) },
+                            onClick = { menu = false; onCopy() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cf_delete), color = if (locked) NX.Sub else NX.Err) },
+                            enabled = !locked,
+                            onClick = { menu = false; onDelete() }
+                        )
+                    }
                 }
             }
         }
