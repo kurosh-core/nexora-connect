@@ -1,53 +1,85 @@
 package com.nexora.connect
 
-import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.VpnService
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
+import androidx.compose.foundation.text.KeyboardOptions
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
-private fun startVpn(ctx: Context, profileId: String) {
-    val i = Intent(ctx, NexoraVpnService::class.java)
-        .setAction(NexoraVpnService.ACTION_START)
-        .putExtra(NexoraVpnService.EXTRA_PROFILE, profileId)
-    ContextCompat.startForegroundService(ctx, i)
+fun barsOf(label: String): Int = when (label) {
+    "excellent" -> 4
+    "good" -> 3
+    "fair" -> 2
+    "poor" -> 1
+    else -> 0
 }
 
-private fun stopVpn(ctx: Context) {
-    val i = Intent(ctx, NexoraVpnService::class.java).setAction(NexoraVpnService.ACTION_STOP)
-    ctx.startService(i)
+@Composable
+fun SignalBars(bars: Int, color: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+        for (i in 1..4) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height((4 + i * 4).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (i <= bars) color else NX.Border)
+            )
+        }
+    }
+}
+
+@Composable
+fun healthColor(label: String): Color = when (label) {
+    "excellent", "good" -> NX.Ok
+    "fair" -> NX.Warn
+    "poor", "offline" -> NX.Err
+    else -> NX.Sub
+}
+
+@Composable
+fun healthText(label: String): String = when (label) {
+    "excellent" -> stringResource(R.string.u2_h_excellent)
+    "good" -> stringResource(R.string.u2_h_good)
+    "fair" -> stringResource(R.string.u2_h_fair)
+    "poor" -> stringResource(R.string.u2_h_poor)
+    "offline" -> stringResource(R.string.u2_offline)
+    else -> stringResource(R.string.u2_untested)
 }
 
 @Composable
@@ -64,26 +96,53 @@ private fun errText(key: String): String = when (key) {
 }
 
 @Composable
-private fun RowScope.MetricBox(label: String, value: String, accent: Color) {
-    Column(
-        modifier = Modifier.weight(1f),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(label, color = NxPalette.TextSecondary, fontSize = 11.sp)
-        Spacer(Modifier.height(3.dp))
-        Text(value, color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+private fun RowScope.Stat(label: String, value: String, color: Color) {
+    Column(modifier = Modifier.weight(1f)) {
+        Text(label, color = NX.Sub, fontSize = 11.sp, maxLines = 1)
+        Text(value, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 @Composable
-fun HomeScreen() {
+private fun UsageRing(progress: Float, label: String) {
+    val p = progress.coerceIn(0f, 1f)
+    val track = NX.Border
+    val a = NX.Blue
+    val b = NX.Cyan
+    Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.minDimension * 0.13f
+            val tl = Offset(w / 2, w / 2)
+            val sz = Size(size.minDimension - w, size.minDimension - w)
+            drawArc(track, -90f, 360f, false, tl, sz, style = Stroke(width = w))
+            drawArc(
+                brush = Brush.sweepGradient(listOf(a, b, a)),
+                startAngle = -90f,
+                sweepAngle = 360f * p,
+                useCenter = false,
+                topLeft = tl,
+                size = sz,
+                style = Stroke(width = w, cap = StrokeCap.Round)
+            )
+        }
+        Text(label, color = NX.Tx, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun HomeScreen(onNavigate: (Int) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val st by VpnState.flow.collectAsState()
     var profiles by remember { mutableStateOf(ProfileStore.load(ctx)) }
-    val sel = profiles.firstOrNull { it.preferred } ?: profiles.firstOrNull()
+    val sel = profiles.firstOrNull { it.preferred }
     val active = profiles.firstOrNull { it.id == st.profileId }
+    val connect = rememberConnector()
+    val animate = Prefs.getBool(ctx, "anim", true)
+    val events by LogStore.flow.collectAsState()
+    val alerts = events.filter { it.level != LogLevel.INFO }
 
+    var seen by remember { mutableLongStateOf(Prefs.getString(ctx, "alert_seen", "0").toLongOrNull() ?: 0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var exit by remember { mutableStateOf<Geo?>(null) }
     var exitBusy by remember { mutableStateOf(false) }
@@ -93,12 +152,17 @@ fun HomeScreen() {
     var speedBusy by remember { mutableStateOf(false) }
     var speedFail by remember { mutableStateOf(false) }
     var quickBusy by remember { mutableStateOf(false) }
-    var quickMsg by remember { mutableStateOf("") }
-    var showPremiumNote by remember { mutableStateOf(false) }
-    var pendingProfileId by remember { mutableStateOf<String?>(null) }
+    var quickDone by remember { mutableIntStateOf(0) }
+    var quickTotal by remember { mutableIntStateOf(0) }
+    var quickMsg by remember { mutableStateOf<Int?>(null) }
+    var showAlerts by remember { mutableStateOf(false) }
+    var showPremium by remember { mutableStateOf(false) }
+    var showLimit by remember { mutableStateOf(false) }
+    var limitText by remember { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+    var limitTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(st.status) {
-        profiles = ProfileStore.load(ctx)
         if (st.status != VpnStatus.CONNECTED) {
             exit = null
             exitFail = false
@@ -112,7 +176,6 @@ fun HomeScreen() {
             }
         }
     }
-
     LaunchedEffect(st.status) {
         if (st.status == VpnStatus.CONNECTED) {
             while (true) {
@@ -122,47 +185,32 @@ fun HomeScreen() {
         }
     }
 
-    val startProfile: (String) -> Unit = { pid ->
-        val target = ProfileStore.load(ctx).firstOrNull { it.id == pid }
-        if (target != null) {
-            VpnState.update { VpnUiState(status = VpnStatus.CONNECTING, profileId = target.id, profileName = target.name) }
-            startVpn(ctx, target.id)
-        }
-    }
+    val isConnected = st.status == VpnStatus.CONNECTED
+    val showLive = isConnected || st.status == VpnStatus.RECONNECTING
+    val canTap = st.status != VpnStatus.DISCONNECTING && !quickBusy
 
-    val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val pid = pendingProfileId ?: sel?.id
-        pendingProfileId = null
-        if (res.resultCode == Activity.RESULT_OK && pid != null) {
-            LogStore.i("VPN permission granted")
-            startProfile(pid)
-        } else {
-            LogStore.w("VPN permission denied")
-            VpnState.update { VpnUiState(status = VpnStatus.ERROR, errorKey = "tun_failed") }
-        }
-    }
-
-    val proceedWithId: (String) -> Unit = { pid ->
-        pendingProfileId = pid
-        val i = VpnService.prepare(ctx)
-        if (i != null) vpnLauncher.launch(i) else startProfile(pid)
-    }
-
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-        val pid = pendingProfileId ?: sel?.id
-        if (pid != null) proceedWithId(pid)
-    }
-
-    val launchConnect: (String) -> Unit = { pid ->
-        pendingProfileId = pid
-        val needNotif = Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-            !Prefs.getBool(ctx, "notif_asked", false)
-        if (needNotif) {
-            Prefs.putBool(ctx, "notif_asked", true)
-            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            proceedWithId(pid)
+    val doQuick: () -> Unit = {
+        val targets = profiles.filter { it.host.isNotEmpty() && it.port > 0 }
+        if (!quickBusy) {
+            if (targets.isEmpty()) {
+                quickMsg = R.string.u2_no_servers
+            } else {
+                quickBusy = true
+                quickMsg = null
+                quickDone = 0
+                quickTotal = targets.size
+                scope.launch {
+                    Health.testMany(targets, 3, 2000) { p, fp ->
+                        ProfileStore.update(ctx, p.id) { it.copy(latency = fp.latency) }
+                        Health.record(ctx, p.id, fp)
+                        quickDone += 1
+                    }
+                    profiles = ProfileStore.load(ctx)
+                    val best = Health.best(ctx, profiles)
+                    quickBusy = false
+                    if (best == null) quickMsg = R.string.u2_no_healthy else connect(best)
+                }
+            }
         }
     }
 
@@ -174,224 +222,189 @@ fun HomeScreen() {
             }
             VpnStatus.DISCONNECTING -> { }
             else -> {
-                if (sel != null) launchConnect(sel.id)
+                if (sel != null) connect(sel) else quickMsg = R.string.u2_no_selected_hint
             }
         }
     }
 
-    val isConnected = st.status == VpnStatus.CONNECTED
-    val isBusy = st.status == VpnStatus.CONNECTING || st.status == VpnStatus.RECONNECTING || st.status == VpnStatus.DISCONNECTING
-    val showDash = isConnected || st.status == VpnStatus.RECONNECTING
-    val canTap = st.status != VpnStatus.DISCONNECTING &&
-        (sel != null || st.status == VpnStatus.CONNECTED || st.status == VpnStatus.CONNECTING || st.status == VpnStatus.RECONNECTING)
-
-    val statusLabel = when (st.status) {
-        VpnStatus.CONNECTED -> stringResource(R.string.st_connected)
-        VpnStatus.CONNECTING -> stringResource(R.string.st_connecting)
+    val statusText = when (st.status) {
+        VpnStatus.CONNECTED -> stringResource(R.string.u2_connected_s)
+        VpnStatus.CONNECTING -> stringResource(R.string.u2_connecting_s)
         VpnStatus.RECONNECTING -> stringResource(R.string.st_reconnecting)
         VpnStatus.DISCONNECTING -> stringResource(R.string.st_disconnecting)
-        VpnStatus.ERROR -> stringResource(R.string.st_error)
-        else -> stringResource(R.string.st_disconnected)
+        VpnStatus.ERROR -> stringResource(R.string.u2_error_s)
+        else -> stringResource(R.string.u2_ready)
     }
     val statusColor = when (st.status) {
-        VpnStatus.CONNECTED -> NxPalette.Success
-        VpnStatus.ERROR -> NxPalette.Error
-        VpnStatus.DISCONNECTED -> NxPalette.NeonCyan
-        else -> NxPalette.PremiumGold
+        VpnStatus.CONNECTED -> NX.Ok
+        VpnStatus.ERROR -> NX.Err
+        VpnStatus.DISCONNECTED -> NX.Ok
+        else -> NX.Cyan
     }
 
-    val traffic = remember(st.status, st.downBytes, st.upBytes) {
-        Triple(TrafficStore.sumDays(ctx, 1), TrafficStore.sumDays(ctx, 7), TrafficStore.sumMonth(ctx))
-    }
-    val exitFailText = stringResource(R.string.hm_exit_fail)
-    val speedFailText = stringResource(R.string.hm_speed_fail)
-    val quickNoneText = stringResource(R.string.hm_quick_none)
+    val todayList = remember(st.status, limitTick) { TrafficStats.perDay(ctx, 1) }
+    val todayBytes = if (todayList.isEmpty()) 0L else todayList[0].down + todayList[0].up
+    val limitGb = Prefs.getString(ctx, "data_limit_gb", "").toFloatOrNull() ?: 0f
+    val limitBytes = (limitGb * 1024f * 1024f * 1024f).toLong()
 
-    Box(modifier = Modifier.fillMaxSize().background(NxPalette.BgMain)) {
-        CyberGlobeBackground()
+    val selGeo = exit.takeIf { isConnected } ?: (active ?: sel)?.geo
+    val selProfile = active ?: sel
+    val selLabel = if (selProfile != null) Health.label(ctx, selProfile) else "unknown"
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        NetworkBackdrop(active = isConnected, animate = animate)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            NexoraTopBar(onPremiumClick = { showPremiumNote = !showPremiumNote })
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(statusColor)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = statusLabel,
-                    color = statusColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
+            // ---------- header ----------
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.u2_menu), tint = NX.Tx)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.nav_configs)) },
+                            onClick = { menuOpen = false; onNavigate(1) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.u2_nav_stats)) },
+                            onClick = { menuOpen = false; onNavigate(2) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.nav_settings)) },
+                            onClick = { menuOpen = false; onNavigate(3) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.u2_support)) },
+                            onClick = { menuOpen = false; openUrl(ctx, TELEGRAM_URL) }
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val pillShape = RoundedCornerShape(50)
+                        Row(
+                            modifier = Modifier
+                                .clip(pillShape)
+                                .border(1.dp, NX.Premium, pillShape)
+                                .background(NX.Premium.copy(alpha = 0.12f))
+                                .clickable { showPremium = true }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Star, contentDescription = null, tint = NX.Premium, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("VIP", color = NX.Premium, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("NEXORA", color = NX.Tx, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    }
+                    Text(stringResource(R.string.tagline), color = NX.Sub, fontSize = 11.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    IconButton(onClick = {
+                        showAlerts = true
+                        seen = System.currentTimeMillis()
+                        Prefs.putString(ctx, "alert_seen", seen.toString())
+                    }) {
+                        Icon(Icons.Filled.Notifications, contentDescription = stringResource(R.string.u2_notif), tint = NX.Tx)
+                    }
+                    if (alerts.any { it.time > seen }) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 10.dp, end = 10.dp)
+                                .size(9.dp)
+                                .background(NX.Err, CircleShape)
+                        )
+                    }
+                }
             }
 
-            ConnectRing(st.status, 232.dp, canTap, onTap)
+            // ---------- status + power button ----------
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(9.dp).background(statusColor, CircleShape))
+                Spacer(Modifier.width(8.dp))
+                Text(statusText, color = statusColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+
+            ConnectRing(st.status, 240.dp, canTap, onTap)
 
             Text(
-                text = stringResource(R.string.hm_tap_connect),
-                color = NxPalette.TextSecondary,
-                fontSize = 12.sp
+                if (isConnected) stringResource(R.string.u2_title_on) else stringResource(R.string.u2_title_off),
+                color = NX.Tx,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (isConnected) stringResource(R.string.u2_sub_on, st.profileName) else stringResource(R.string.u2_sub_off),
+                color = NX.Sub,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
             )
 
             if (st.status == VpnStatus.ERROR && st.errorKey.isNotEmpty()) {
-                val errLine = errText(st.errorKey) + (if (st.errorDetail.isNotBlank()) " (" + st.errorDetail + ")" else "")
-                Note(errLine, NxPalette.Error)
+                Note(
+                    errText(st.errorKey) + (if (st.errorDetail.isNotBlank()) "\n(" + st.errorDetail + ")" else ""),
+                    NX.Err
+                )
             }
+            quickMsg?.let { m -> Note(stringResource(m), NX.Warn) }
 
-            if (sel == null && st.status == VpnStatus.DISCONNECTED) {
-                Text(
-                    text = stringResource(R.string.h_choose),
-                    color = NxPalette.TextSecondary,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
+            if (st.status == VpnStatus.DISCONNECTED || st.status == VpnStatus.ERROR) {
+                GlowButton(
+                    text = if (quickBusy) stringResource(R.string.u2_quick_testing, quickDone, quickTotal) else stringResource(R.string.u2_quick),
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !quickBusy,
+                    onClick = doQuick
                 )
             }
 
-            if (!isConnected && !isBusy && profiles.isNotEmpty()) {
-                Button(
-                    onClick = {
-                        if (!quickBusy) {
-                            quickBusy = true
-                            quickMsg = ""
-                            scope.launch {
-                                val candidates = ProfileStore.load(ctx).filter { it.host.isNotEmpty() }.take(8)
-                                val scored = withContext(Dispatchers.IO) {
-                                    coroutineScope {
-                                        candidates.map { p ->
-                                            async {
-                                                val lat = Net.measure(p.host, p.port, 3)
-                                                val score = if (lat.state != "ok" || lat.avgMs <= 0) {
-                                                    Int.MAX_VALUE
-                                                } else {
-                                                    lat.avgMs + (lat.lossPct * 25) + ((lat.maxMs - lat.minMs) * 2)
-                                                }
-                                                Pair(p, score)
-                                            }
-                                        }.awaitAll()
-                                    }
-                                }
-                                val best = scored.filter { it.second < Int.MAX_VALUE }.minByOrNull { it.second }?.first
-                                quickBusy = false
-                                if (best != null) {
-                                    ProfileStore.setPreferred(ctx, best.id)
-                                    profiles = ProfileStore.load(ctx)
-                                    launchConnect(best.id)
-                                } else {
-                                    quickMsg = quickNoneText
-                                }
-                            }
-                        }
-                    },
-                    enabled = !quickBusy,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = NxPalette.ElectricBlue,
-                        contentColor = NxPalette.TextPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                ) {
-                    if (quickBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = NxPalette.TextPrimary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(stringResource(R.string.hm_quick_testing), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    } else {
-                        Text(stringResource(R.string.hm_quick_connect), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
+            // ---------- connection card ----------
+            NxCard(glow = isConnected) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Stat(
+                        stringResource(R.string.u2_ping),
+                        if (showLive && st.pingMs >= 0) st.pingMs.toString() + " ms" else "-",
+                        NX.Cyan
+                    )
+                    Stat(
+                        stringResource(R.string.u2_jitter),
+                        if (showLive && st.pingMs >= 0) 0.toString() + " ms" else "-",
+                        NX.Tx
+                    )
+                    Stat(
+                        stringResource(R.string.u2_loss),
+                        if (showLive && st.pingMs >= 0) st.pingLossPct.toString() + "%" else "-",
+                        NX.Tx
+                    )
+                    Stat(
+                        stringResource(R.string.u2_duration),
+                        if (showLive) fmtDur(now - st.connectedAt) else "-",
+                        NX.Tx
+                    )
                 }
-                if (quickMsg.isNotEmpty()) {
-                    Text(quickMsg, color = NxPalette.Error, fontSize = 12.sp)
-                }
-            }
-
-            if (showDash) {
-                val shownGeo = exit ?: active?.geo
-                GlassCyberCard(accent = NxPalette.NeonCyan, selected = true) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (shownGeo != null && shownGeo.code.isNotEmpty()) {
-                            FlagBadge(shownGeo.code, shownGeo.flag, 28)
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.hm_selected_server),
-                                color = NxPalette.TextSecondary,
-                                fontSize = 11.sp
-                            )
-                            Text(
-                                text = st.profileName,
-                                color = NxPalette.TextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            val ip = exit?.ip ?: active?.geo?.ip ?: active?.host ?: ""
-                            if (ip.isNotEmpty()) {
-                                Text(
-                                    text = "IP: " + ip,
-                                    color = NxPalette.NeonCyan,
-                                    fontSize = 12.sp,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        MetricBox(
-                            stringResource(R.string.hm_current_speed),
-                            fmtB(st.downBps) + "/s",
-                            NxPalette.NeonCyan
-                        )
-                        MetricBox(
-                            stringResource(R.string.v_ping),
-                            if (st.pingMs >= 0) st.pingMs.toString() + " ms" else "-",
-                            NxPalette.Success
-                        )
-                        MetricBox(
-                            stringResource(R.string.v_duration),
-                            fmtDur(now - st.connectedAt),
-                            NxPalette.TextPrimary
-                        )
-                    }
-
+                if (isConnected) {
                     Spacer(Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        MetricBox(stringResource(R.string.v_up), fmtB(st.upBps) + "/s", NxPalette.TextSecondary)
-                        MetricBox(stringResource(R.string.v_total_down), fmtB(st.downBytes), NxPalette.TextPrimary)
-                        MetricBox(stringResource(R.string.v_total_up), fmtB(st.upBytes), NxPalette.TextSecondary)
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = {
                                 if (!pinging) {
                                     pinging = true
                                     scope.launch {
-                                        val p = withContext(Dispatchers.IO) { TunnelProbe.measure(4) }
+                                        val p = withContext(Dispatchers.IO) { TunnelProbe.measure(5) }
                                         if (p != null) {
                                             VpnState.update {
                                                 it.copy(
-                                                    pingMs = p.avgMs,
-                                                    pingMinMs = p.minMs,
-                                                    pingMaxMs = p.maxMs,
+                                                    pingMs = p.avgMs, pingMinMs = p.minMs, pingMaxMs = p.maxMs,
                                                     pingLossPct = p.lossPct
                                                 )
                                             }
@@ -400,10 +413,10 @@ fun HomeScreen() {
                                     }
                                 }
                             },
-                            enabled = isConnected && !pinging,
-                            modifier = Modifier.weight(1f)
+                            enabled = !pinging,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp)
                         ) { Text(stringResource(R.string.hm_test_ping), maxLines = 1, fontSize = 12.sp) }
-
                         OutlinedButton(
                             onClick = {
                                 if (!exitBusy) {
@@ -417,182 +430,214 @@ fun HomeScreen() {
                                     }
                                 }
                             },
-                            enabled = isConnected && !exitBusy,
-                            modifier = Modifier.weight(1f)
+                            enabled = !exitBusy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp)
                         ) { Text(stringResource(R.string.hm_exit_btn), maxLines = 1, fontSize = 12.sp) }
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = {
-                            if (!speedBusy) {
-                                speedBusy = true
-                                speedFail = false
-                                speed = null
-                                scope.launch {
-                                    val s = Net.downloadSpeedMbps()
-                                    speed = s
-                                    speedFail = s == null
-                                    speedBusy = false
+                        OutlinedButton(
+                            onClick = {
+                                if (!speedBusy) {
+                                    speedBusy = true
+                                    speedFail = false
+                                    speed = null
+                                    scope.launch {
+                                        val s = Net.downloadSpeedMbps()
+                                        speed = s
+                                        speedFail = s == null
+                                        speedBusy = false
+                                    }
                                 }
+                            },
+                            enabled = !speedBusy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp)
+                        ) {
+                            if (speedBusy) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), color = NX.Cyan, strokeWidth = 2.dp)
+                            } else {
+                                Text(stringResource(R.string.u2_speed_btn), maxLines = 1, fontSize = 12.sp)
                             }
-                        },
-                        enabled = isConnected && !speedBusy,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (speedBusy) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NxPalette.PremiumGold, strokeWidth = 2.dp)
-                        } else {
-                            Text(stringResource(R.string.hm_speed_btn), maxLines = 1, fontSize = 12.sp)
                         }
                     }
-
+                    val ex = exit
+                    if (ex != null) {
+                        InfoLine(stringResource(R.string.hm_exit), ex.flag + " " + ex.ip, NX.Tx)
+                    } else if (exitFail) {
+                        Text(stringResource(R.string.hm_exit_fail), color = NX.Err, fontSize = 12.sp)
+                    }
                     val sp = speed
                     if (sp != null) {
                         InfoLine(
-                            stringResource(R.string.v_down),
-                            stringResource(R.string.hm_speed_result, String.format(Locale.US, "%.1f", sp)),
-                            NxPalette.Success
+                            stringResource(R.string.u2_speed_test),
+                            stringResource(R.string.u2_mbit, String.format(Locale.US, "%.1f", sp)),
+                            NX.Ok
                         )
                     } else if (speedFail) {
-                        Text(speedFailText, color = NxPalette.Error, fontSize = 12.sp)
-                    }
-
-                    val ex = exit
-                    if (ex != null) {
-                        InfoLine(stringResource(R.string.hm_exit), ex.flag + " " + ex.ip, NxPalette.TextPrimary)
-                    } else if (exitFail) {
-                        Text(exitFailText, color = NxPalette.Error, fontSize = 12.sp)
-                    }
-
-                    if (st.pingMs >= 0) {
-                        Text(
-                            text = stringResource(R.string.v_ping_detail, st.pingMinMs, st.pingMaxMs, st.pingLossPct),
-                            color = NxPalette.TextSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            } else if (sel != null) {
-                GlassCyberCard(accent = NxPalette.ElectricBlue, selected = true) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val g = sel.geo
-                        if (g != null && g.code.isNotEmpty()) {
-                            FlagBadge(g.code, g.flag, 28)
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.hm_selected_server),
-                                color = NxPalette.TextSecondary,
-                                fontSize = 11.sp
-                            )
-                            Text(
-                                text = sel.name,
-                                color = NxPalette.TextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            val hostIp = g?.ip ?: sel.host
-                            Text(
-                                text = if (hostIp.isNotEmpty()) "IP: " + hostIp else ConfigParser.badge(sel),
-                                color = NxPalette.NeonCyan,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
-                        }
+                        Text(stringResource(R.string.u2_speed_fail), color = NX.Err, fontSize = 12.sp)
                     }
                 }
             }
 
-            GlassCyberCard(accent = NxPalette.ElectricBlue) {
-                Text(
-                    text = stringResource(R.string.hm_traffic),
-                    color = NxPalette.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            // ---------- selected server ----------
+            NxCard(onClick = { onNavigate(1) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (selGeo != null && selGeo.code.isNotEmpty()) {
+                        FlagBadge(selGeo.code, selGeo.flag, 32)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.u2_selected), color = NX.Sub, fontSize = 11.sp)
+                        if (selProfile == null) {
+                            Text(stringResource(R.string.u2_no_selected), color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            val place = if (selGeo == null) selProfile.name else
+                                listOf(selGeo.country, selGeo.city).filter { it.isNotBlank() }.joinToString(" - ")
+                            Text(place, color = NX.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            val ip = selGeo?.ip ?: selProfile.host
+                            Text("IP: " + ip, color = NX.Sub, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
+                    if (selProfile != null) {
+                        SignalBars(barsOf(selLabel), healthColor(selLabel))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = NX.Sub)
+                }
+            }
+
+            // ---------- live traffic ----------
+            NxCard {
+                SectionTitle(stringResource(R.string.u2_traffic))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Stat(stringResource(R.string.u2_down), fmtB(if (showLive) st.downBps else 0L) + "/s", NX.Blue)
+                    Stat(stringResource(R.string.u2_up), fmtB(if (showLive) st.upBps else 0L) + "/s", NX.Cyan)
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    MetricBox(
-                        stringResource(R.string.hm_today),
-                        fmtB(traffic.first[0] + traffic.first[1]),
-                        NxPalette.NeonCyan
-                    )
-                    MetricBox(
-                        stringResource(R.string.hm_week),
-                        fmtB(traffic.second[0] + traffic.second[1]),
-                        NxPalette.TextPrimary
-                    )
-                    MetricBox(
-                        stringResource(R.string.hm_month),
-                        fmtB(traffic.third[0] + traffic.third[1]),
-                        NxPalette.TextSecondary
-                    )
+                    Stat(stringResource(R.string.u2_total_down), fmtB(if (showLive) st.downBytes else 0L), NX.Tx)
+                    Stat(stringResource(R.string.u2_total_up), fmtB(if (showLive) st.upBytes else 0L), NX.Tx)
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.v_down) + ": " + fmtB(traffic.first[0]) + "  |  " +
-                        stringResource(R.string.v_up) + ": " + fmtB(traffic.first[1]),
-                    color = NxPalette.TextSecondary,
-                    fontSize = 11.sp
+                Spacer(Modifier.height(10.dp))
+                LineChart(
+                    series = listOf(SpeedHistory.down, SpeedHistory.up),
+                    colors = listOf(NX.Blue, NX.Cyan)
                 )
+                if (SpeedHistory.down.size < 2) {
+                    Text(stringResource(R.string.u2_chart_wait), color = NX.Sub, fontSize = 11.sp)
+                }
             }
 
-            Box(
+            // ---------- usage ----------
+            NxCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.u2_usage), color = NX.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.u2_today), color = NX.Sub, fontSize = 12.sp)
+                        if (limitBytes > 0L) {
+                            Text(
+                                stringResource(R.string.u2_of_limit, fmtB(todayBytes), fmtB(limitBytes)),
+                                color = NX.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(fmtB(todayBytes), color = NX.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (limitBytes > 0L) {
+                        val pr = todayBytes.toFloat() / limitBytes.toFloat()
+                        UsageRing(pr, Math.round(pr * 100f).coerceAtMost(999).toString() + "%")
+                    }
+                }
+                TextButton(onClick = { limitText = if (limitGb > 0f) limitGb.toString() else ""; showLimit = true }) {
+                    Text(stringResource(R.string.u2_set_limit), color = NX.Cyan, fontSize = 12.sp)
+                }
+            }
+
+            // ---------- premium ----------
+            val pShape = RoundedCornerShape(18.dp)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFF1A1D3A), Color(0xFF102A54), Color(0xFF2B2112))
-                        )
-                    )
-                    .padding(14.dp)
+                    .clip(pShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFF2B1F6E), Color(0xFF101C4A), Color(0xFF3A2A8F))))
+                    .border(1.dp, NX.Premium.copy(alpha = 0.6f), pShape)
+                    .padding(16.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "NEXORA VIP",
-                            color = NxPalette.PremiumGold,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "High-speed routing & smart failover",
-                            color = NxPalette.TextSecondary,
-                            fontSize = 12.sp
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = NX.Premium, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.u2_premium_title), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.u2_premium_sub), color = Color(0xFFC9D4F0), fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { openUrl(ctx, TELEGRAM_URL) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6B4DFF), contentColor = Color.White)
+                ) { Text(stringResource(R.string.u2_premium_buy)) }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+
+    if (showPremium) {
+        AlertDialog(
+            onDismissRequest = { showPremium = false },
+            title = { Text(stringResource(R.string.u2_premium_title)) },
+            text = { Text(stringResource(R.string.u2_premium_note)) },
+            confirmButton = {
+                TextButton(onClick = { showPremium = false; openUrl(ctx, TELEGRAM_URL) }) {
+                    Text(stringResource(R.string.u2_premium_buy))
+                }
+            },
+            dismissButton = { TextButton(onClick = { showPremium = false }) { Text(stringResource(R.string.u2_close)) } }
+        )
+    }
+
+    if (showAlerts) {
+        val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+        AlertDialog(
+            onDismissRequest = { showAlerts = false },
+            title = { Text(stringResource(R.string.u2_notif_title)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (alerts.isEmpty()) {
+                        Text(stringResource(R.string.u2_notif_empty), color = NX.Sub, fontSize = 13.sp)
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Button(
-                        onClick = { showPremiumNote = !showPremiumNote },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NxPalette.PremiumGold,
-                            contentColor = NxPalette.BgMain
+                    alerts.takeLast(20).reversed().forEach { e ->
+                        Text(
+                            fmt.format(Date(e.time)) + "  " + e.msg,
+                            color = if (e.level == LogLevel.ERROR) NX.Err else NX.Warn,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 3.dp)
                         )
-                    ) {
-                        Text("VIP", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
-            }
+            },
+            confirmButton = { TextButton(onClick = { showAlerts = false }) { Text(stringResource(R.string.u2_close)) } }
+        )
+    }
 
-            if (showPremiumNote) {
-                Text(
-                    text = "VIP account plans will be available in a future update.",
-                    color = NxPalette.PremiumGold,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+    if (showLimit) {
+        AlertDialog(
+            onDismissRequest = { showLimit = false },
+            title = { Text(stringResource(R.string.u2_set_limit)) },
+            text = {
+                OutlinedTextField(
+                    value = limitText,
+                    onValueChange = { limitText = it.filter { c -> c.isDigit() || c == '.' }.take(6) },
+                    label = { Text(stringResource(R.string.u2_limit_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
-            }
-        }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Prefs.putString(ctx, "data_limit_gb", limitText)
+                    limitTick += 1
+                    showLimit = false
+                }) { Text(stringResource(R.string.confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { showLimit = false }) { Text(stringResource(R.string.cancel)) } }
+        )
     }
 }

@@ -6,12 +6,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
@@ -37,7 +44,7 @@ class MainActivity : ComponentActivity() {
             try {
                 ProfileStore.load(appCtx)
                 XrayEngine.warmUp()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
             }
         }.start()
 
@@ -75,13 +82,13 @@ fun NexoraRoot() {
 
     val scheme = if (dark) {
         darkColorScheme(
-            primary = NX.Gold, onPrimary = Color.Black,
+            primary = NX.Blue, onPrimary = Color.White,
             background = NX.Bg, onBackground = NX.Tx,
             surface = NX.Navy, onSurface = NX.Tx
         )
     } else {
         lightColorScheme(
-            primary = NX.Gold, onPrimary = Color.Black,
+            primary = NX.Blue, onPrimary = Color.White,
             background = NX.Bg, onBackground = NX.Tx,
             surface = NX.Card, onSurface = NX.Tx
         )
@@ -108,17 +115,35 @@ private data class NavTab(val labelRes: Int, val icon: ImageVector)
 
 @Composable
 fun NexoraApp() {
+    val ctx = LocalContext.current
     val tabs = listOf(
         NavTab(R.string.nav_home, Icons.Filled.Home),
-        NavTab(R.string.nav_configs, Icons.Filled.Add),
+        NavTab(R.string.nav_configs, Icons.Filled.Place),
+        NavTab(R.string.u2_nav_stats, Icons.Filled.DateRange),
         NavTab(R.string.nav_settings, Icons.Filled.Settings)
     )
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var settingsPage by rememberSaveable { mutableStateOf("") }
     val holder = rememberSaveableStateHolder()
 
-    // Back from Configs or Settings (top level) goes to Home; Settings sub-pages handle their own back.
-    BackHandler(enabled = selected != 0 && !(selected == 2 && settingsPage.isNotEmpty())) {
+    // Records real speed samples and finished sessions while the app is open.
+    LaunchedEffect(Unit) {
+        var prev = VpnStatus.DISCONNECTED
+        var last = VpnUiState()
+        VpnState.flow.collect { s ->
+            if (s.status == VpnStatus.CONNECTED) SpeedHistory.add(s.downBps.toFloat(), s.upBps.toFloat())
+            val wasLive = prev == VpnStatus.CONNECTED || prev == VpnStatus.RECONNECTING
+            val isLive = s.status == VpnStatus.CONNECTED || s.status == VpnStatus.RECONNECTING
+            if (wasLive && !isLive) {
+                HistoryStore.add(ctx, last)
+                SpeedHistory.clear()
+            }
+            if (isLive) last = s
+            prev = s.status
+        }
+    }
+
+    BackHandler(enabled = selected != 0 && !(selected == 3 && settingsPage.isNotEmpty())) {
         selected = 0
     }
 
@@ -129,11 +154,18 @@ fun NexoraApp() {
             .systemBarsPadding()
     ) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            holder.SaveableStateProvider(selected) {
-                when (selected) {
-                    0 -> HomeScreen()
-                    1 -> ConfigScreen()
-                    else -> SettingsScreen(settingsPage) { settingsPage = it }
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                label = "tabs"
+            ) { tab ->
+                holder.SaveableStateProvider(tab) {
+                    when (tab) {
+                        0 -> HomeScreen(onNavigate = { selected = it })
+                        1 -> ConfigScreen()
+                        2 -> StatsScreen()
+                        else -> SettingsScreen(settingsPage) { settingsPage = it }
+                    }
                 }
             }
         }
@@ -143,18 +175,18 @@ fun NexoraApp() {
                     selected = selected == index,
                     onClick = {
                         if (index == selected) {
-                            if (index == 2) settingsPage = ""
+                            if (index == 3) settingsPage = ""
                         } else {
-                            if (selected == 2) settingsPage = ""
+                            if (selected == 3) settingsPage = ""
                             selected = index
                         }
                     },
                     icon = { Icon(tab.icon, contentDescription = null) },
                     label = { Text(stringResource(tab.labelRes), maxLines = 1) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color.Black,
-                        selectedTextColor = NX.Gold,
-                        indicatorColor = NX.Gold,
+                        selectedIconColor = NX.Cyan,
+                        selectedTextColor = NX.Cyan,
+                        indicatorColor = NX.Blue.copy(alpha = 0.22f),
                         unselectedIconColor = NX.Sub,
                         unselectedTextColor = NX.Sub
                     )
