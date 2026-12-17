@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -161,6 +162,12 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
     var limitText by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     var limitTick by remember { mutableIntStateOf(0) }
+    var showReport by remember { mutableStateOf(false) }
+    var reportText by remember { mutableStateOf("") }
+    var reportBusy by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var telemetryOn by remember { mutableStateOf(Prefs.getBool(ctx, "telemetry", true)) }
+    val fa = Prefs.getString(ctx, "lang", "fa") != "en"
 
     LaunchedEffect(st.status) {
         if (st.status != VpnStatus.CONNECTED) {
@@ -282,7 +289,15 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.u2_support)) },
-                            onClick = { menuOpen = false; openUrl(ctx, TELEGRAM_URL) }
+                            onClick = { menuOpen = false; openUrl(ctx, Control.telegramUrl(ctx)) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (fa) "گزارش مشکل" else "Report a problem") },
+                            onClick = { menuOpen = false; showReport = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (fa) "حریم خصوصی و داده‌ها" else "Privacy and data") },
+                            onClick = { menuOpen = false; showPrivacy = true }
                         )
                     }
                 }
@@ -304,7 +319,7 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                             Text("VIP", color = NX.Premium, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(10.dp))
-                        Text("NEXORA", color = NX.Tx, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(Control.brandText(ctx), color = NX.Tx, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                     Text(stringResource(R.string.tagline), color = NX.Sub, fontSize = 11.sp)
                 }
@@ -571,7 +586,7 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                 Text(stringResource(R.string.u2_premium_sub), color = Color(0xFFC9D4F0), fontSize = 13.sp)
                 Spacer(Modifier.height(10.dp))
                 Button(
-                    onClick = { openUrl(ctx, TELEGRAM_URL) },
+                    onClick = { openUrl(ctx, Control.telegramUrl(ctx)) },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6B4DFF), contentColor = Color.White)
                 ) { Text(stringResource(R.string.u2_premium_buy)) }
             }
@@ -585,7 +600,7 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
             title = { Text(stringResource(R.string.u2_premium_title)) },
             text = { Text(stringResource(R.string.u2_premium_note)) },
             confirmButton = {
-                TextButton(onClick = { showPremium = false; openUrl(ctx, TELEGRAM_URL) }) {
+                TextButton(onClick = { showPremium = false; openUrl(ctx, Control.telegramUrl(ctx)) }) {
                     Text(stringResource(R.string.u2_premium_buy))
                 }
             },
@@ -614,6 +629,71 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                 }
             },
             confirmButton = { TextButton(onClick = { showAlerts = false }) { Text(stringResource(R.string.u2_close)) } }
+        )
+    }
+
+    if (showReport) {
+        AlertDialog(
+            onDismissRequest = { if (!reportBusy) showReport = false },
+            title = { Text(if (fa) "گزارش مشکل" else "Report a problem") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = reportText,
+                        onValueChange = { reportText = it.take(1000) },
+                        label = { Text(if (fa) "مشکل را توضیح بده" else "Describe the problem") },
+                        minLines = 3
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (fa) "همراه پیام فقط شناسه ناشناس نصب و نسخه برنامه فرستاده می‌شود." else "Only the anonymous install ID and the app version are sent with the message.",
+                        color = NX.Sub, fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = reportText.isNotBlank() && !reportBusy && Control.enabled(),
+                    onClick = {
+                        reportBusy = true
+                        Control.sendFeedback(ctx, reportText.trim()) { ok ->
+                            reportBusy = false
+                            Toast.makeText(
+                                ctx,
+                                if (ok) (if (fa) "ارسال شد" else "Sent") else (if (fa) "ارسال نشد" else "Could not send"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (ok) {
+                                reportText = ""
+                                showReport = false
+                            }
+                        }
+                    }
+                ) { Text(if (fa) "ارسال" else "Send") }
+            },
+            dismissButton = { TextButton(onClick = { showReport = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (showPrivacy) {
+        AlertDialog(
+            onDismissRequest = { showPrivacy = false },
+            title = { Text(if (fa) "حریم خصوصی و داده‌ها" else "Privacy and data") },
+            text = {
+                Column {
+                    Text(
+                        if (fa) "بررسی نسخه همیشه انجام می‌شود (شناسه ناشناس نصب، کد و نام نسخه، نسخه اندروید). این برای بروزرسانی اجباری لازم است.\n\nسوئیچ زیر فقط رویدادهای استفاده را کنترل می‌کند: باز شدن برنامه، اتصال موفق یا ناموفق و کلید خطا.\n\nآدرس IP، مدل گوشی، کانفیگ‌ها و ترافیک شما ارسال یا در پنل ذخیره نمی‌شوند."
+                        else "The version check always runs (anonymous install ID, app version code and name, Android version). It is needed for forced updates.\n\nThe switch below controls only usage events: app opened, connection succeeded or failed, and the error key.\n\nYour IP address, phone model, configurations and traffic are not sent or stored in the panel.",
+                        color = NX.Sub, fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (fa) "ارسال آمار ناشناس استفاده" else "Send anonymous usage events", color = NX.Tx, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = telemetryOn, onCheckedChange = { telemetryOn = it; Prefs.putBool(ctx, "telemetry", it) })
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text(stringResource(R.string.u2_close)) } }
         )
     }
 
