@@ -107,7 +107,10 @@ fun NexoraRoot() {
     }
 
     MaterialTheme(colorScheme = scheme) {
-        NexoraApp()
+        Box(modifier = Modifier.fillMaxSize()) {
+            NexoraApp()
+            UpdateGate()
+        }
     }
 }
 
@@ -132,6 +135,8 @@ fun NexoraApp() {
         var last = VpnUiState()
         VpnState.flow.collect { s ->
             if (s.status == VpnStatus.CONNECTED) SpeedHistory.add(s.downBps.toFloat(), s.upBps.toFloat())
+            if (prev != VpnStatus.CONNECTED && s.status == VpnStatus.CONNECTED) Control.event(ctx, "connect_ok", "")
+            if (prev != VpnStatus.ERROR && s.status == VpnStatus.ERROR) Control.event(ctx, "connect_fail", s.errorKey)
             val wasLive = prev == VpnStatus.CONNECTED || prev == VpnStatus.RECONNECTING
             val isLive = s.status == VpnStatus.CONNECTED || s.status == VpnStatus.RECONNECTING
             if (wasLive && !isLive) {
