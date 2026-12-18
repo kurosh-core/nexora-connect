@@ -91,10 +91,19 @@ object Health {
         }
     }
 
-    private fun read(ctx: Context): JSONObject = try {
-        JSONObject(Prefs.getString(ctx, KEY, "{}"))
-    } catch (e: Exception) {
-        JSONObject()
+    // Parsed once and kept in memory (it was re-parsed for every server on every redraw before).
+    private var cacheRoot: JSONObject? = null
+
+    private fun read(ctx: Context): JSONObject {
+        val c = cacheRoot
+        if (c != null) return c
+        val r = try {
+            JSONObject(Prefs.getString(ctx, KEY, "{}"))
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        cacheRoot = r
+        return r
     }
 
     // Keeps the last 10 test results per server: [avgMs or -1, lossPct, jitterMs]

@@ -351,20 +351,45 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                 Text(statusText, color = statusColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
 
-            ConnectRing(st.status, 240.dp, canTap, onTap)
+            val btnLabel = when (st.status) {
+                VpnStatus.CONNECTED -> if (fa) "متصل هستید" else "Connected"
+                VpnStatus.CONNECTING -> if (fa) "در حال اتصال..." else "Connecting..."
+                VpnStatus.RECONNECTING -> if (fa) "اتصال مجدد..." else "Reconnecting..."
+                VpnStatus.DISCONNECTING -> if (fa) "در حال قطع اتصال..." else "Disconnecting..."
+                VpnStatus.ERROR -> if (fa) "تلاش مجدد" else "Try again"
+                else -> if (fa) "اتصال" else "Connect"
+            }
+            val btnSub = when (st.status) {
+                VpnStatus.CONNECTED -> fmtDur(now - st.connectedAt)
+                VpnStatus.CONNECTING -> if (fa) "لطفاً صبر کنید" else "Please wait"
+                VpnStatus.RECONNECTING -> if (fa) "در حال جست‌وجوی مسیر" else "Looking for a route"
+                VpnStatus.DISCONNECTING -> if (fa) "قطع ارتباط با موتور" else "Stopping the engine"
+                VpnStatus.ERROR -> if (fa) "اتصال ناموفق" else "Connection failed"
+                else -> if (fa) "متصل نیستید" else "Not connected"
+            }
+            val engineBusy = st.status == VpnStatus.CONNECTING || st.status == VpnStatus.RECONNECTING || st.status == VpnStatus.DISCONNECTING
 
-            Text(
-                if (isConnected) stringResource(R.string.u2_title_on) else stringResource(R.string.u2_title_off),
-                color = NX.Tx,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                if (isConnected) stringResource(R.string.u2_sub_on, st.profileName) else stringResource(R.string.u2_sub_off),
-                color = NX.Sub,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
+            Box(modifier = Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
+                GlobeBackdrop(active = isConnected, animate = animate, modifier = Modifier.fillMaxSize())
+                HexConnectButton(
+                    status = st.status,
+                    size = 230.dp,
+                    canTap = canTap && !engineBusy,
+                    label = btnLabel,
+                    sub = btnSub,
+                    animate = animate,
+                    onClick = onTap
+                )
+            }
+            if (st.status == VpnStatus.CONNECTING || st.status == VpnStatus.RECONNECTING) {
+                TextButton(onClick = {
+                    VpnState.update { it.copy(status = VpnStatus.DISCONNECTING, downBps = 0L, upBps = 0L) }
+                    stopVpn(ctx)
+                }) { Text(if (fa) "لغو" else "Cancel", color = NX.Sub) }
+            }
+            if (isConnected) {
+                Text(stringResource(R.string.u2_sub_on, st.profileName), color = NX.Sub, fontSize = 13.sp, textAlign = TextAlign.Center)
+            }
 
             if (st.status == VpnStatus.ERROR && st.errorKey.isNotEmpty()) {
                 Note(

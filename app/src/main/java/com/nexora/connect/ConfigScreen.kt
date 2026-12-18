@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -153,6 +155,7 @@ fun ConfigScreen() {
     var showSub by remember { mutableStateOf(false) }
     var subText by remember { mutableStateOf("") }
     var probing by remember { mutableStateOf(false) }
+    var liveLat by remember { mutableStateOf<Map<String, Latency>>(emptyMap()) }
 
     val reload: () -> Unit = { profiles = ProfileStore.load(ctx) }
 
@@ -166,13 +169,25 @@ fun ConfigScreen() {
             testDone = 0
             testTotal = todo.size
             scope.launch {
+                val results = ArrayList<Pair<Profile, FullProbe>>()
+                val staged = HashMap<String, Latency>()
                 Health.testMany(todo, samples, 3000) { p, fp ->
-                    ProfileStore.update(ctx, p.id) { it.copy(latency = fp.latency) }
-                    Health.record(ctx, p.id, fp)
+                    // main thread: only light bookkeeping, the cards update in small batches
+                    results.add(Pair(p, fp))
+                    staged[p.id] = fp.latency
                     measuring = measuring - p.id
                     testDone += 1
+                    if (testDone % 4 == 0 || testDone == testTotal) liveLat = HashMap(staged)
                 }
-                reload()
+                // one background pass does the encryption and disk writes
+                withContext(Dispatchers.IO) {
+                    for ((p, fp) in results) {
+                        ProfileStore.update(ctx, p.id) { it.copy(latency = fp.latency) }
+                        Health.record(ctx, p.id, fp)
+                    }
+                }
+                profiles = withContext(Dispatchers.IO) { ProfileStore.load(ctx) }
+                liveLat = emptyMap()
                 tick += 1
                 testTotal = 0
             }
@@ -299,47 +314,49 @@ fun ConfigScreen() {
         }
     }
 
-    val metrics = remember(profiles, tick) {
-        profiles.associate { p ->
-            p.id to Metric(
-                Health.score(ctx, p),
-                Health.stability(ctx, p.id),
-                Health.jitterOf(ctx, p.id),
-                Health.label(ctx, p)
-            )
+    val shownProfiles = remember(profiles, liveLat) {
+        if (liveLat.isEmpty()) profiles else profiles.map { p -> liveLat[p.id]?.let { l -> p.copy(latency = l) } ?: p }
+    }
+    val metrics = remember(shownProfiles, tick) {
+        val m = HashMap<String, Metric>(shownProfiles.size * 2)
+        for (p in shownProfiles) {
+            m[p.id] = Metric(Health.score(ctx, p), Health.stability(ctx, p.id), Health.jitterOf(ctx, p.id), Health.label(ctx, p))
+        }
+        m
+    }
+    val bestId = remember(shownProfiles, tick) { Health.best(ctx, shownProfiles)?.id }
+
+    val shown = remember(shownProfiles, metrics, favs, query, filter, sort) {
+        val q = query.trim().lowercase()
+        val base = if (q.isEmpty()) shownProfiles else shownProfiles.filter { p ->
+            p.name.lowercase().contains(q) || p.host.lowercase().contains(q) ||
+                p.protocol.contains(q) || (p.geo?.country ?: "").lowercase().contains(q) ||
+                (p.geo?.city ?: "").lowercase().contains(q)
+        }
+        val byFilter = when (filter) {
+            "rec" -> base.filter { metrics[it.id]?.score != null }
+                .sortedBy { metrics[it.id]?.score ?: Float.MAX_VALUE }.take(3)
+            "fast" -> base.filter { it.latency?.state == "ok" }
+                .sortedBy { it.latency?.avgMs ?: Int.MAX_VALUE }
+            "fav" -> base.filter { it.id in favs }
+            "stable" -> base.filter { (metrics[it.id]?.stab ?: -1) >= 70 }
+            else -> base
+        }
+        when (sort) {
+            "ping" -> byFilter.sortedBy { p -> p.latency?.takeIf { it.state == "ok" }?.avgMs ?: Int.MAX_VALUE }
+            "stab" -> byFilter.sortedByDescending { metrics[it.id]?.stab ?: -1 }
+            "az" -> byFilter.sortedBy { it.name.lowercase() }
+            else -> byFilter
         }
     }
-    val bestId = remember(profiles, tick) { Health.best(ctx, profiles)?.id }
 
-    val q = query.trim().lowercase()
-    val base = if (q.isEmpty()) profiles else profiles.filter { p ->
-        p.name.lowercase().contains(q) || p.host.lowercase().contains(q) ||
-            p.protocol.contains(q) || (p.geo?.country ?: "").lowercase().contains(q) ||
-            (p.geo?.city ?: "").lowercase().contains(q)
-    }
-    val byFilter = when (filter) {
-        "rec" -> base.filter { metrics[it.id]?.score != null }
-            .sortedBy { metrics[it.id]?.score ?: Float.MAX_VALUE }.take(3)
-        "fast" -> base.filter { it.latency?.state == "ok" }
-            .sortedBy { it.latency?.avgMs ?: Int.MAX_VALUE }
-        "fav" -> base.filter { it.id in favs }
-        "stable" -> base.filter { (metrics[it.id]?.stab ?: -1) >= 70 }
-        else -> base
-    }
-    val shown = when (sort) {
-        "ping" -> byFilter.sortedBy { p -> p.latency?.takeIf { it.state == "ok" }?.avgMs ?: Int.MAX_VALUE }
-        "stab" -> byFilter.sortedByDescending { metrics[it.id]?.stab ?: -1 }
-        "az" -> byFilter.sortedBy { it.name.lowercase() }
-        else -> byFilter
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.u2_cfg_title),
@@ -448,7 +465,10 @@ fun ConfigScreen() {
             NxCard { Text(stringResource(R.string.u2_empty_filter), color = NX.Sub, fontSize = 14.sp) }
         }
 
-        shown.forEach { p ->
+        }
+        }
+
+        items(shown, key = { it.id }) { p ->
             val isActive = locked && vpn.profileId == p.id
             val m = metrics[p.id] ?: Metric(null, -1, 0, "unknown")
             ServerCard(
@@ -481,6 +501,7 @@ fun ConfigScreen() {
             )
         }
 
+        item {
         if (vpn.status == VpnStatus.CONNECTED) {
             Row(
                 modifier = Modifier
@@ -496,6 +517,7 @@ fun ConfigScreen() {
             }
         }
         Spacer(Modifier.height(8.dp))
+        }
     }
 
     if (showImport) {
@@ -815,11 +837,7 @@ private fun ServerCard(
                 Text(stringResource(R.string.cf_geo_unavailable), color = NX.Sub, fontSize = 12.sp)
             }
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (measuring) {
                     MetricChip(stringResource(R.string.cf_testing), NX.Cyan)
                 } else {
@@ -828,11 +846,14 @@ private fun ServerCard(
                         if (online) NX.Ok else if (l == null) NX.Sub else NX.Err
                     )
                     MetricChip(pingText, NX.Cyan)
-                    if (l != null && l.state == "ok") {
-                        MetricChip(stringResource(R.string.u2_jitter) + " " + m.jitter + " ms", NX.Blue)
-                        MetricChip(stringResource(R.string.u2_loss) + " " + l.lossPct + "%", if (l.lossPct == 0) NX.Ok else NX.Warn)
-                    }
                     MetricChip(healthText(m.label), healthColor(m.label))
+                }
+            }
+            if (!measuring && l != null && l.state == "ok") {
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MetricChip(stringResource(R.string.u2_jitter) + " " + m.jitter + " ms", NX.Blue)
+                    MetricChip(stringResource(R.string.u2_loss) + " " + l.lossPct + "%", if (l.lossPct == 0) NX.Ok else NX.Warn)
                 }
             }
             Spacer(Modifier.height(8.dp))
