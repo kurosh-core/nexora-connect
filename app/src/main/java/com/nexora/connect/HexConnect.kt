@@ -169,7 +169,7 @@ fun HexConnectButton(
             )
             // glass body
             drawPath(
-                hexPath(c.x, c.y, r * 0.965),
+                hexPath(c.x, c.y, r * 0.965f),
                 brush = Brush.verticalGradient(
                     listOf(Color(0xFF2A1A5E).copy(alpha = 0.96f), Color(0xFF0A0A24).copy(alpha = 0.97f)),
                     startY = c.y - r, endY = c.y + r
