@@ -48,7 +48,18 @@ class UpdateInfo(
 
 // Talks to the NEXORA Control Center. Anonymous: a random install ID, app version and Android version only.
 object Control {
+    // bumped after every successful check so the Home screen can show a new-version button right away
+    var tick by mutableIntStateOf(0)
+
     fun enabled(): Boolean = ControlConfig.BASE_URL.startsWith("https://")
+
+    // (versionName, downloadUrl) when the panel has a newer build than the one installed, otherwise null.
+    fun updateOffer(ctx: Context): Pair<String, String>? {
+        val latest = Prefs.getString(ctx, "ctl_latest_code", "0").toIntOrNull() ?: 0
+        val url = Prefs.getString(ctx, "ctl_latest_url", "")
+        val name = Prefs.getString(ctx, "ctl_latest_name", "")
+        return if (latest > versionCode(ctx) && url.startsWith("https://")) Pair(name, url) else null
+    }
 
     private fun installId(ctx: Context): String {
         var id = Prefs.getString(ctx, "install_id", "")
@@ -102,6 +113,10 @@ object Control {
             Prefs.putString(ctx, "ctl_brand", brand?.optString("text", "") ?: "")
             val msg = j.optJSONObject("message")
             val latest = j.optJSONObject("latest")
+            Prefs.putString(ctx, "ctl_latest_code", (latest?.optInt("versionCode", 0) ?: 0).toString())
+            Prefs.putString(ctx, "ctl_latest_name", latest?.optString("versionName", "") ?: "")
+            Prefs.putString(ctx, "ctl_latest_url", latest?.optString("apkUrl", "") ?: "")
+            tick += 1
             val anns = j.optJSONArray("announcements")
             val a = if (anns != null && anns.length() > 0) anns.optJSONObject(0) else null
             val at = a?.optJSONObject("title")
