@@ -344,6 +344,24 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                 }
             }
 
+            // ---------- new version available (from the control panel) ----------
+            val offerTick = Control.tick
+            val offer = if (offerTick >= 0) Control.updateOffer(ctx) else null
+            if (offer != null) {
+                NxCard(glow = true, onClick = { openUrl(ctx, offer.second) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (fa) "نسخه جدید " + offer.first + " موجود است" else "New version " + offer.first + " is available",
+                                color = NX.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                            )
+                            Text(if (fa) "برای دانلود لمس کنید" else "Tap to download", color = NX.Sub, fontSize = 12.sp)
+                        }
+                        Text(if (fa) "دانلود" else "Download", color = NX.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
             // ---------- status + power button ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.size(9.dp).background(statusColor, CircleShape))
