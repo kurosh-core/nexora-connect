@@ -6,7 +6,7 @@ on:
       - ".github/workflows/engine.yml"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
   build:
@@ -60,3 +60,20 @@ jobs:
           name: NexoraConnect-aab
           path: app/build/outputs/bundle/release/*.aab
           if-no-files-found: ignore
+      - name: Publish release for the control panel
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          DIR=app/build/outputs/apk/release
+          APK=$(ls "$DIR"/*.apk | head -n 1)
+          VC=$(jq -r '.elements[0].versionCode' "$DIR/output-metadata.json")
+          VN=$(jq -r '.elements[0].versionName' "$DIR/output-metadata.json")
+          NAME="NEXORA-Connect-${VN}-${VC}.apk"
+          cp "$APK" "/tmp/$NAME"
+          SHA=$(sha256sum "/tmp/$NAME" | cut -d' ' -f1)
+          NOTES=$(git log -1 --pretty=%B | head -n 5)
+          TAG="v${VN}-${VC}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" "/tmp/$NAME" --title "NEXORA Connect ${VN} (${VC})" --notes "$(printf '%s\n\nSHA-256: %s' "$NOTES" "$SHA")" --target "$GITHUB_SHA"
