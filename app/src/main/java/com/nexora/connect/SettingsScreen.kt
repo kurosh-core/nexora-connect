@@ -190,6 +190,52 @@ private fun AccountCategoryItem(onClick: () -> Unit) {
 }
 
 @Composable
+private fun StoreCards(en: Boolean, refreshKey: Any?) {
+    val ctx = LocalContext.current
+    var store by remember { mutableStateOf<Control.StoreState?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(refreshKey) { loading = true; store = Control.storeState(ctx, en); loading = false }
+    val data = store
+    val connect = rememberConnector()
+    val scope = rememberCoroutineScope()
+    NxCard {
+        Text(if (en) "NEXORA connection (test)" else "اتصال NEXORA (آزمایشی)", color = NX.Tx, fontWeight = FontWeight.Bold)
+        Button(onClick = {
+            scope.launch {
+                val parsed = Control.testNode(ctx)?.let { ConfigParser.parseLink(it) }
+                if (parsed is ParseResult.Ok) {
+                    ProfileStore.addAll(ctx, listOf(parsed.p))
+                    ProfileStore.load(ctx).firstOrNull { it.raw == parsed.p.raw }?.let { connect(it) }
+                } else {
+                    Toast.makeText(ctx, if (en) "Connection is not available for this account." else "اتصال برای این حساب در دسترس نیست.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Connect" else "اتصال") }
+    }
+    if (data == null) {
+        Text(if (loading) "…" else if (en) "Could not load the store." else "فروشگاه بارگیری نشد.", color = NX.Sub, fontSize = 13.sp)
+        return
+    }
+    NxCard {
+        Text(if (en) "Plans" else "پلن‌ها", color = NX.Tx, fontWeight = FontWeight.Bold)
+        if (data.plans.isEmpty()) Text(if (en) "No active plans." else "پلن فعالی وجود ندارد.", color = NX.Sub, fontSize = 13.sp)
+        data.plans.forEach { Text(it, color = NX.Tx, fontSize = 13.sp) }
+        if (data.botUrl.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = {
+                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(data.botUrl))) }
+                catch (_: Exception) { Toast.makeText(ctx, data.botUrl, Toast.LENGTH_LONG).show() }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Buy or renew in the bot" else "خرید یا تمدید در ربات") }
+        }
+    }
+    NxCard {
+        Text(if (en) "My orders" else "سفارش‌های من", color = NX.Tx, fontWeight = FontWeight.Bold)
+        if (data.orders.isEmpty()) Text(if (en) "No orders yet." else "هنوز سفارشی ندارید.", color = NX.Sub, fontSize = 13.sp)
+        data.orders.forEach { Text(it, color = NX.Sub, fontSize = 13.sp) }
+    }
+}
+
+@Composable
 private fun AccountPage() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -211,6 +257,31 @@ private fun AccountPage() {
         if (message.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(message, color = NX.Gold, fontSize = 13.sp) }
     }
     NxCard {
+        var longCode by rememberSaveable { mutableStateOf("") }
+        val mine = remember(sub, busy) { SecureStore.load(ctx, "activation_code") }
+        Text(if (en) "15-character activation code" else "کد فعال‌سازی ۱۵ کاراکتری", color = NX.Tx, fontWeight = FontWeight.Bold)
+        if (!mine.isNullOrBlank()) {
+            Text(if (en) "Your code (keep it private):" else "کد شما (محرمانه نگه دارید):", color = NX.Sub, fontSize = 12.sp)
+            androidx.compose.foundation.text.selection.SelectionContainer { Text(mine, color = NX.Gold, fontSize = 18.sp) }
+        }
+        OutlinedTextField(value = longCode, onValueChange = { v -> longCode = v.uppercase().filter { it.isLetterOrDigit() }.take(15) }, label = { Text(if (en) "Enter code" else "کد را وارد کنید") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            scope.launch {
+                busy = true
+                val error = Control.activateDevice(ctx, longCode)
+                message = when (error) {
+                    null -> { longCode = ""; if (en) "Device activated." else "دستگاه فعال شد." }
+                    "device_limit" -> if (en) "Device limit reached. Remove one in the bot." else "سقف دستگاه پر است. از ربات یکی را حذف کنید."
+                    "no_subscription" -> if (en) "No active subscription." else "اشتراک فعالی ندارید."
+                    "network" -> if (en) "Server unreachable." else "ارتباط با سرور برقرار نشد."
+                    else -> if (en) "Activation failed. Check the code." else "فعال‌سازی ناموفق بود. کد را بررسی کنید."
+                }
+                sub = Control.subscriptionState(ctx)
+                busy = false
+            }
+        }, enabled = !busy && longCode.length == 15, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Activate device" else "فعال‌سازی دستگاه") }
+    }
+    NxCard {
         Text(if (en) "Subscription status" else "وضعیت اشتراک", color = NX.Tx, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         if (busy) Text("…", color = NX.Sub)
@@ -223,6 +294,7 @@ private fun AccountPage() {
         }
         TextButton(onClick = { refresh() }) { Text(if (en) "Refresh" else "بروزرسانی", color = NX.Gold) }
     }
+    if (sub != null) StoreCards(en, sub)
 }
 
 @Composable

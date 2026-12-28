@@ -95,6 +95,7 @@ object Control {
             val token = result.optString("token", "")
             if (token.length != 64) return@withContext false
             SecureStore.save(ctx, "account_token", token)
+            SecureStore.save(ctx, "activation_code", result.optString("activationCode", ""))
             true
         } catch (_: Exception) { false }
     }
@@ -113,6 +114,71 @@ object Control {
         } catch (_: Exception) { null }
     }
 
+    data class StoreState(val plans: List<String>, val orders: List<String>, val botUrl: String)
+
+    suspend fun storeState(ctx: Context, en: Boolean): StoreState? = withContext(Dispatchers.IO) {
+        val token = SecureStore.load(ctx, "account_token") ?: return@withContext null
+        try {
+            val c = URL(ControlConfig.BASE_URL.trimEnd('/') + "/api/v1/account/store").openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 8000
+            c.setRequestProperty("Authorization", "Bearer $token")
+            if (c.responseCode != 200) { c.disconnect(); return@withContext null }
+            val r = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            c.disconnect()
+            val toman = if (en) "Toman" else "تومان"
+            val days = if (en) "days" else "روز"
+            fun rows(key: String, line: (JSONObject) -> String): List<String> {
+                val a = r.optJSONArray(key) ?: return emptyList()
+                return (0 until a.length()).map { line(a.getJSONObject(it)) }
+            }
+            StoreState(
+                rows("plans") { "${it.optString("name")} • ${it.optInt("days")} $days • ${it.optLong("price")} $toman" },
+                rows("orders") {
+                    val s = when (it.optString("status")) {
+                        "approved" -> if (en) "Approved" else "تأیید شده"
+                        "rejected" -> if (en) "Rejected" else "رد شده"
+                        "review" -> if (en) "In review" else "در حال بررسی"
+                        else -> if (en) "Awaiting payment" else "منتظر پرداخت"
+                    }
+                    "${it.optString("id")} • ${it.optString("plan")} • $s"
+                },
+                r.optString("botUrl", "")
+            )
+        } catch (_: Exception) { null }
+    }
+
+    // Returns the test server link, or null when this account is not allowed to connect.
+    suspend fun testNode(ctx: Context): String? = withContext(Dispatchers.IO) {
+        val token = SecureStore.load(ctx, "account_token") ?: return@withContext null
+        try {
+            val c = URL(ControlConfig.BASE_URL.trimEnd('/') + "/api/v1/connection/config").openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 8000
+            c.setRequestProperty("Authorization", "Bearer $token")
+            if (c.responseCode != 200) { c.disconnect(); return@withContext null }
+            val link = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("link", "")
+            c.disconnect()
+            link.ifBlank { null }
+        } catch (_: Exception) { null }
+    }
+
+    // Registers this device with the 15-character code. Returns null on success, else the server error.
+    suspend fun activateDevice(ctx: Context, code: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().put("id", installId(ctx)).put("code", code).toString()
+            val c = URL(ControlConfig.BASE_URL.trimEnd('/') + "/api/v1/account/activate").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 8000; c.doOutput = true
+            c.setRequestProperty("content-type", "application/json")
+            c.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val ok = c.responseCode == 200
+            val text = (if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+            c.disconnect()
+            val r = JSONObject(text)
+            val token = r.optString("token", "")
+            if (ok && token.length == 64) { SecureStore.save(ctx, "account_token", token); null }
+            else r.optString("error", "failed")
+        } catch (_: Exception) { "network" }
+    }
+
     fun unlinkTelegramAccount(ctx: Context) {
         val token = SecureStore.load(ctx, "account_token") ?: return
         Thread {
@@ -125,6 +191,7 @@ object Control {
             } catch (_: Exception) {}
         }.start()
         SecureStore.clear(ctx, "account_token")
+        SecureStore.clear(ctx, "activation_code")
     }
 
     // Returns null when the server cannot be reached: the app then keeps working (fail-open).
