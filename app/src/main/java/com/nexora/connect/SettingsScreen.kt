@@ -116,7 +116,7 @@ fun SettingsScreen(page: String, onPage: (String) -> Unit) {
                         tint = NX.Gold
                     )
                 }
-                Text(stringResource(titleOf(page)), color = NX.Tx, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(if (page == "account") (if (Prefs.getString(LocalContext.current, "lang", "fa") == "en") "NEXORA Account" else "حساب NEXORA") else stringResource(titleOf(page)), color = NX.Tx, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             if (page == "logs") {
                 LogsPage(Modifier.weight(1f).fillMaxWidth())
@@ -134,6 +134,7 @@ fun SettingsScreen(page: String, onPage: (String) -> Unit) {
                         "dns" -> DnsPage()
                         "language" -> LanguagePage()
                         "help" -> HelpPage()
+                        "account" -> AccountPage()
                         "privacy" -> LegalPage(listOf(R.string.legal_privacy, R.string.legal_privacy_extra, R.string.legal_privacy_extra2))
                         "terms" -> LegalPage(listOf(R.string.legal_terms))
                         else -> AboutPage(onPage)
@@ -165,6 +166,62 @@ private fun SettingsHome(onOpen: (String) -> Unit) {
         CategoryItem(Icons.Filled.BuildIcon, R.string.cat_logs, R.string.sub_logs) { onOpen("logs") }
         CategoryItem(Icons.Filled.Email, R.string.cat_help, R.string.sub_help) { onOpen("help") }
         CategoryItem(Icons.Filled.Info, R.string.cat_about, R.string.sub_about) { onOpen("about") }
+        AccountCategoryItem { onOpen("account") }
+    }
+}
+
+@Composable
+private fun AccountCategoryItem(onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val en = Prefs.getString(ctx, "lang", "fa") == "en"
+    NxCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(NX.Gold.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
+                Text("N", color = NX.Gold, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (en) "NEXORA Account" else "حساب NEXORA", color = NX.Tx, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (en) "Link Telegram and view your subscription" else "اتصال تلگرام و مشاهده اشتراک", color = NX.Sub, fontSize = 12.sp)
+            }
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = NX.Sub)
+        }
+    }
+}
+
+@Composable
+private fun AccountPage() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val en = Prefs.getString(ctx, "lang", "fa") == "en"
+    var code by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var sub by remember { mutableStateOf<Control.SubscriptionState?>(null) }
+    fun refresh() { scope.launch { busy = true; sub = Control.subscriptionState(ctx); busy = false } }
+    LaunchedEffect(Unit) { refresh() }
+    NxCard {
+        Text(if (en) "Connect your Telegram account" else "اتصال حساب تلگرام", color = NX.Tx, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(if (en) "In the official NEXORA bot, send /link and enter the 6-digit code here. The code expires in 10 minutes and can be used once." else "در ربات رسمی NEXORA دستور /link را بفرست و کد ۶ رقمی را اینجا وارد کن. کد پس از ۱۰ دقیقه منقضی می‌شود و فقط یک‌بار قابل استفاده است.", color = NX.Sub, fontSize = 13.sp)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = code, onValueChange = { code = it.filter(Char::isDigit).take(6); message = "" }, label = { Text(if (en) "6-digit code" else "کد ۶ رقمی") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { scope.launch { busy = true; val ok = Control.linkTelegramAccount(ctx, code); message = if (ok) { code = ""; if (en) "Account linked successfully." else "حساب با موفقیت متصل شد." } else { if (en) "Invalid or expired code. Request a new one in the bot." else "کد نامعتبر یا منقضی شده است. از ربات کد تازه بگیر." }; sub = Control.subscriptionState(ctx); busy = false } }, enabled = !busy && code.length == 6, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "…" else if (en) "Link account" else "اتصال حساب") }
+        if (message.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(message, color = NX.Gold, fontSize = 13.sp) }
+    }
+    NxCard {
+        Text(if (en) "Subscription status" else "وضعیت اشتراک", color = NX.Tx, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        if (busy) Text("…", color = NX.Sub)
+        else if (sub == null) Text(if (en) "Not linked. Link your Telegram account first." else "حساب متصل نیست. ابتدا تلگرام را متصل کن.", color = NX.Sub, fontSize = 13.sp)
+        else {
+            Text(if (sub!!.active) (if (en) "Active" else "فعال") else (if (en) "No active subscription" else "اشتراک فعالی وجود ندارد"), color = if (sub!!.active) NX.Ok else NX.Gold, fontWeight = FontWeight.Bold)
+            if (sub!!.planName.isNotBlank()) Text((if (en) "Plan: " else "طرح: ") + sub!!.planName, color = NX.Tx)
+            if (sub!!.expiresAt > 0) Text((if (en) "Expires: " else "انقضا: ") + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(sub!!.expiresAt)), color = NX.Sub, fontSize = 12.sp)
+            TextButton(onClick = { Control.unlinkTelegramAccount(ctx); sub = null; message = if (en) "Account unlinked on this device." else "حساب از این دستگاه جدا شد." }) { Text(if (en) "Unlink this device" else "قطع اتصال این دستگاه", color = NX.Err) }
+        }
+        TextButton(onClick = { refresh() }) { Text(if (en) "Refresh" else "بروزرسانی", color = NX.Gold) }
     }
 }
 

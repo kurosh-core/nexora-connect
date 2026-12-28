@@ -79,6 +79,54 @@ object Control {
     private fun versionName(ctx: Context): String =
         ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0"
 
+    data class SubscriptionState(val linked: Boolean, val active: Boolean, val planName: String, val expiresAt: Long)
+
+    suspend fun linkTelegramAccount(ctx: Context, code: String): Boolean = withContext(Dispatchers.IO) {
+        if (!enabled() || !code.matches(Regex("\\d{6}"))) return@withContext false
+        try {
+            val payload = JSONObject().put("id", installId(ctx)).put("code", code).toString()
+            val c = URL(ControlConfig.BASE_URL.trimEnd('/') + "/api/v1/account/link").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 8000; c.doOutput = true
+            c.setRequestProperty("content-type", "application/json")
+            c.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            if (c.responseCode != 200) { c.disconnect(); return@withContext false }
+            val result = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            c.disconnect()
+            val token = result.optString("token", "")
+            if (token.length != 64) return@withContext false
+            SecureStore.save(ctx, "account_token", token)
+            true
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun subscriptionState(ctx: Context): SubscriptionState? = withContext(Dispatchers.IO) {
+        val token = SecureStore.load(ctx, "account_token") ?: return@withContext null
+        try {
+            val c = URL(ControlConfig.BASE_URL.trimEnd('/') + "/api/v1/account/subscription").openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 8000
+            c.setRequestProperty("Authorization", "Bearer $token")
+            if (c.responseCode != 200) { c.disconnect(); return@withContext null }
+            val result = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            c.disconnect()
+            val sub = result.optJSONObject("subscription")
+            SubscriptionState(result.optBoolean("linked"), result.optBoolean("active"), sub?.optString("planName", "") ?: "", sub?.optLong("expiresAt", 0L) ?: 0L)
+        } catch (_: Exception) { null }
+    }
+
+    fun unlinkTelegramAccount(ctx: Context) {
+        val token = SecureStore.load(ctx, "account_token") ?: return
+        Thread {
+            try {
+                val c = URL(ControlConfig.BASE_URL.trimEnd('/') + "/api/v1/account/unlink").openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.connectTimeout = 5000; c.readTimeout = 5000
+                c.setRequestProperty("Authorization", "Bearer $token")
+                c.doOutput = true; c.setRequestProperty("content-type", "application/json"); c.outputStream.use { it.write("{}".toByteArray()) }
+                c.responseCode; c.disconnect()
+            } catch (_: Exception) {}
+        }.start()
+        SecureStore.clear(ctx, "account_token")
+    }
+
     // Returns null when the server cannot be reached: the app then keeps working (fail-open).
     suspend fun check(ctx: Context): UpdateInfo? = withContext(Dispatchers.IO) {
         if (!enabled()) return@withContext null
