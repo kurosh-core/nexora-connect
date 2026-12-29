@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
         }
 
         loadAccent(this)
-        setContent { NexoraRoot() }
+        setContent { NexoraGate { NexoraRoot() } }
     }
 
     override fun onStart() {

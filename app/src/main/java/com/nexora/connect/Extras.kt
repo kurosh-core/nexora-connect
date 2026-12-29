@@ -67,7 +67,7 @@ private fun prefs(ctx: Context) = ctx.getSharedPreferences("nx_style", Context.M
 
 fun loadAccent(ctx: Context) {
     val p = prefs(ctx)
-    AppStyle.vpnMode = p.getBoolean("vpn_mode", false)
+    AppStyle.vpnMode = true
     NX.accent = if (p.contains("accent")) Color(p.getInt("accent", 0)) else null
 }
 
@@ -97,7 +97,6 @@ fun HomeActions() {
     ExitInfo()
     AdPopup()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { page = "code" }, modifier = Modifier.weight(1f)) { Text("🔑 کد فعال‌سازی", color = NX.Tx) }
         OutlinedButton(onClick = { page = "tools" }, modifier = Modifier.weight(1f)) { Text("🧰 ابزارها", color = NX.Tx) }
     }
     if (page.isNotEmpty()) Dialog(onDismissRequest = { page = "" }) {
@@ -119,16 +118,6 @@ fun AccentCard() {
     val ctx = LocalContext.current
     val c = NX.Blue
     var custom by rememberSaveable { mutableStateOf(false) }
-    NxCard {
-        Text("نوع برنامه", color = NX.Tx)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(false to "کلاینت", true to "VPN").forEach { (vpn, label) ->
-                OutlinedButton(onClick = { AppStyle.vpnMode = vpn; prefs(ctx).edit().putBoolean("vpn_mode", vpn).apply() }, modifier = Modifier.weight(1f)) {
-                    Text(if (AppStyle.vpnMode == vpn) "✓ $label" else label, color = NX.Tx)
-                }
-            }
-        }
-    }
     NxCard {
         Text("رنگ برنامه", color = c)
         PALETTE.chunked(6).forEach { row ->
@@ -195,4 +184,43 @@ fun AdPopup() {
             }) { Text("مشاهده") }
         }
     )
+}
+
+/** The app opens only after activation with a code from the bot. */
+@Composable
+fun NexoraGate(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var ready by remember { mutableStateOf(SecureStore.load(ctx, "account_token") != null) }
+    if (ready) { content(); return }
+    var en by rememberSaveable { mutableStateOf(java.util.Locale.getDefault().language != "fa") }
+    var code by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(NX.Bg).padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("NEXORA", color = NX.Cyan, fontSize = 36.sp)
+        Text(if (en) "Enter your 15-character code" else "کد ۱۵ کاراکتری را وارد کنید", color = NX.Tx)
+        OutlinedTextField(value = code, onValueChange = { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(15) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            scope.launch {
+                busy = true
+                val error = Control.activateDevice(ctx, code)
+                if (error == null) ready = true
+                else message = if (error == "network") (if (en) "Server unreachable." else "ارتباط با سرور برقرار نشد.")
+                    else (if (en) "Activation failed: $error" else "فعال‌سازی ناموفق: $error")
+                busy = false
+            }
+        }, enabled = !busy && code.length == 15, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Enter" else "ورود") }
+        OutlinedButton(onClick = {
+            scope.launch {
+                val url = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try { org.json.JSONObject(java.net.URL("https://nexorabot.saman431506.workers.dev/app/ad").readText()).optString("bot") } catch (_: Exception) { "" }
+                }
+                if (url.startsWith("https://")) try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) { message = url }
+                else message = if (en) "Server unreachable." else "ارتباط با سرور برقرار نشد."
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Get a free code from the bot" else "دریافت کد رایگان از ربات", color = NX.Tx) }
+        TextButton(onClick = { en = !en }) { Text(if (en) "فارسی" else "English", color = NX.Sub) }
+        Text(message, color = NX.Premium, fontSize = 13.sp)
+    }
 }

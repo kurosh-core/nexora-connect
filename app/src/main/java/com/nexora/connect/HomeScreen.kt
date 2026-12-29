@@ -310,13 +310,13 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                                 .clip(pillShape)
                                 .border(1.dp, NX.Premium, pillShape)
                                 .background(NX.Premium.copy(alpha = 0.12f))
-                                .clickable { showPremium = true }
+                                
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Filled.Star, contentDescription = null, tint = NX.Premium, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("VIP", color = NX.Premium, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("2.0", color = NX.Premium, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(Control.brandText(ctx), color = NX.Tx, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
