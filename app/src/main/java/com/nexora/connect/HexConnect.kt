@@ -396,8 +396,8 @@ fun GlobeBackdrop(
         mutableFloatStateOf(0f)
     }
 
-    LaunchedEffect(animate) {
-        if (animate) {
+    LaunchedEffect(animate, active) {
+        if (animate && !active) {
             while (true) {
                 delay(60)
 
@@ -437,7 +437,7 @@ fun GlobeBackdrop(
         Color(0xFF5B8CFF)
     }
 
-    val country = rememberExitCountry(active)
+    val country = rememberExit(active).first
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height

@@ -35,24 +35,25 @@ private val PLACES = mapOf(
     "EE" to (26f to 59f), "BG" to (25f to 43f), "CZ" to (15f to 50f), "UA" to (31f to 49f), "AM" to (45f to 40f)
 )
 
-/** Exit country of the tunnel, empty while disconnected or unknown. */
+/** Country code and IP of the tunnel exit, empty while disconnected. */
 @Composable
-fun rememberExitCountry(connected: Boolean): String {
-    var country by remember { mutableStateOf("") }
+fun rememberExit(connected: Boolean): Pair<String, String> {
+    var exit by remember { mutableStateOf("" to "") }
     LaunchedEffect(connected) {
-        country = ""
+        exit = "" to ""
         if (!connected) return@LaunchedEffect
         delay(1500)
-        country = withContext(Dispatchers.IO) {
+        exit = withContext(Dispatchers.IO) {
             try {
                 val c = URL("https://www.cloudflare.com/cdn-cgi/trace").openConnection()
                 c.connectTimeout = 8000; c.readTimeout = 8000
-                c.getInputStream().bufferedReader().use { it.readText() }.lines()
-                    .firstOrNull { it.startsWith("loc=") }?.substringAfter("=").orEmpty()
-            } catch (_: Exception) { "" }
+                val m = c.getInputStream().bufferedReader().use { it.readText() }.lines()
+                    .associate { it.substringBefore('=') to it.substringAfter('=') }
+                m["loc"].orEmpty() to m["ip"].orEmpty()
+            } catch (_: Exception) { "" to "" }
         }
     }
-    return country
+    return exit
 }
 
 /** Continents on the home globe. The exit country is placed above the connect button so it stays visible. */

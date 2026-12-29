@@ -84,7 +84,8 @@ object Control {
     suspend fun linkTelegramAccount(ctx: Context, code: String): Boolean = withContext(Dispatchers.IO) {
         if (!enabled() || !code.matches(Regex("\\d{6}"))) return@withContext false
         try {
-            val payload = JSONObject().put("id", installId(ctx)).put("code", code).toString()
+            val model = android.os.Build.MODEL.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').take(24)
+            val payload = JSONObject().put("id", model + "--" + installId(ctx).takeLast(12)).put("code", code).toString()
             val c = URL(ControlConfig.BASE_URL.trimEnd('/') + "/api/v1/account/link").openConnection() as HttpURLConnection
             c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 8000; c.doOutput = true
             c.setRequestProperty("content-type", "application/json")

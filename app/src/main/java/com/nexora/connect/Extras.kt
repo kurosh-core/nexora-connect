@@ -86,6 +86,16 @@ object AppStyle {
 @Composable
 fun HomeActions() {
     var page by rememberSaveable { mutableStateOf("") }
+    val ctx = LocalContext.current
+    // VPN mode always uses the server sent by the bot.
+    LaunchedEffect(AppStyle.vpnMode) {
+        if (!AppStyle.vpnMode) return@LaunchedEffect
+        val parsed = Control.testNode(ctx)?.let { ConfigParser.parseLink(it) } as? ParseResult.Ok ?: return@LaunchedEffect
+        ProfileStore.addAll(ctx, listOf(parsed.p))
+        ProfileStore.load(ctx).firstOrNull { it.raw == parsed.p.raw }?.let { ProfileStore.setPreferred(ctx, it.id) }
+    }
+    ExitInfo()
+    AdPopup()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = { page = "code" }, modifier = Modifier.weight(1f)) { Text("🔑 کد فعال‌سازی", color = NX.Tx) }
         OutlinedButton(onClick = { page = "tools" }, modifier = Modifier.weight(1f)) { Text("🧰 ابزارها", color = NX.Tx) }
@@ -138,4 +148,51 @@ fun AccentCard() {
         }
         TextButton(onClick = { saveAccent(ctx, null) }) { Text("رنگ پیش‌فرض", color = NX.Sub) }
     }
+}
+
+/** Flag, country and IP of the tunnel exit. */
+@Composable
+fun ExitInfo() {
+    val vpn by VpnState.flow.collectAsState()
+    val exit = rememberExit(vpn.status == VpnStatus.CONNECTED)
+    val code = exit.first
+    if (code.length != 2) return
+    val flag = code.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
+    val name = java.util.Locale("", code).getDisplayCountry(java.util.Locale("fa"))
+    NxCard { Text("$flag  $name\nIP: ${exit.second}", color = NX.Tx, fontSize = 16.sp) }
+}
+
+private var adShown = false
+
+/** Advertisement set by the admin in the bot; appears after 3 seconds, once per app start. */
+@Composable
+fun AdPopup() {
+    val ctx = LocalContext.current
+    var ad by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(Unit) {
+        if (adShown) return@LaunchedEffect
+        kotlinx.coroutines.delay(3000)
+        ad = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val c = java.net.URL("https://nexorabot.saman431506.workers.dev/app/ad").openConnection()
+                c.connectTimeout = 8000; c.readTimeout = 8000
+                val j = org.json.JSONObject(c.getInputStream().bufferedReader().use { it.readText() })
+                j.optString("text").takeIf { it.isNotBlank() }?.let { it to j.optString("url") }
+            } catch (_: Exception) { null }
+        }
+        if (ad != null) adShown = true
+    }
+    val (text, url) = ad ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { ad = null },
+        title = { Text("📢 NEXORA") },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = { ad = null }) { Text("✕ بستن") } },
+        dismissButton = {
+            if (url.startsWith("https://")) TextButton(onClick = {
+                try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) {}
+                ad = null
+            }) { Text("مشاهده") }
+        }
+    )
 }
