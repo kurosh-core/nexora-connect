@@ -247,30 +247,23 @@ private fun AccountPage() {
     fun refresh() { scope.launch { busy = true; sub = Control.subscriptionState(ctx); busy = false } }
     LaunchedEffect(Unit) { refresh() }
     NxCard {
-        Text(if (en) "Connect your Telegram account" else "اتصال حساب تلگرام", color = NX.Tx, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Spacer(Modifier.height(6.dp))
-        Text(if (en) "In the official NEXORA bot, send /link and enter the 6-digit code here. The code expires in 10 minutes and can be used once." else "در ربات رسمی NEXORA دستور /link را بفرست و کد ۶ رقمی را اینجا وارد کن. کد پس از ۱۰ دقیقه منقضی می‌شود و فقط یک‌بار قابل استفاده است.", color = NX.Sub, fontSize = 13.sp)
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = code, onValueChange = { code = it.filter(Char::isDigit).take(6); message = "" }, label = { Text(if (en) "6-digit code" else "کد ۶ رقمی") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(8.dp))
-        Button(onClick = { scope.launch { busy = true; val ok = Control.linkTelegramAccount(ctx, code); message = if (ok) { code = ""; if (en) "Account linked successfully." else "حساب با موفقیت متصل شد." } else { if (en) "Invalid or expired code. Request a new one in the bot." else "کد نامعتبر یا منقضی شده است. از ربات کد تازه بگیر." }; sub = Control.subscriptionState(ctx); busy = false } }, enabled = !busy && code.length == 6, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "…" else if (en) "Link account" else "اتصال حساب") }
-        if (message.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(message, color = NX.Gold, fontSize = 13.sp) }
-    }
-    NxCard {
         var longCode by rememberSaveable { mutableStateOf("") }
-        val mine = remember(sub, busy) { SecureStore.load(ctx, "activation_code") }
-        Text(if (en) "15-character activation code" else "کد فعال‌سازی ۱۵ کاراکتری", color = NX.Tx, fontWeight = FontWeight.Bold)
-        if (!mine.isNullOrBlank()) {
-            Text(if (en) "Your code (keep it private):" else "کد شما (محرمانه نگه دارید):", color = NX.Sub, fontSize = 12.sp)
-            androidx.compose.foundation.text.selection.SelectionContainer { Text(mine, color = NX.Gold, fontSize = 18.sp) }
-        }
+        Text(if (en) "Get your code from the NEXORA bot." else "کد را از ربات NEXORA بگیرید.", color = NX.Sub, fontSize = 12.sp)
         OutlinedTextField(value = longCode, onValueChange = { v -> longCode = v.uppercase().filter { it.isLetterOrDigit() }.take(15) }, label = { Text(if (en) "Enter code" else "کد را وارد کنید") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = {
             scope.launch {
                 busy = true
                 val error = Control.activateDevice(ctx, longCode)
                 message = when (error) {
-                    null -> { longCode = ""; if (en) "Device activated." else "دستگاه فعال شد." }
+                    null -> {
+                        longCode = ""
+                        val parsed = Control.testNode(ctx)?.let { ConfigParser.parseLink(it) }
+                        if (parsed is ParseResult.Ok) {
+                            ProfileStore.addAll(ctx, listOf(parsed.p))
+                            ProfileStore.load(ctx).firstOrNull { it.raw == parsed.p.raw }?.let { ProfileStore.setPreferred(ctx, it.id) }
+                            if (en) "Activated. Go to Home and connect." else "فعال شد. به خانه بروید و اتصال را بزنید."
+                        } else if (en) "Activated, but no server is set yet." else "فعال شد، ولی هنوز سروری تنظیم نشده است."
+                    }
                     "device_limit" -> if (en) "Device limit reached. Remove one in the bot." else "سقف دستگاه پر است. از ربات یکی را حذف کنید."
                     "no_subscription" -> if (en) "No active subscription." else "اشتراک فعالی ندارید."
                     "network" -> if (en) "Server unreachable." else "ارتباط با سرور برقرار نشد."
@@ -280,6 +273,7 @@ private fun AccountPage() {
                 busy = false
             }
         }, enabled = !busy && longCode.length == 15, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Activate device" else "فعال‌سازی دستگاه") }
+        if (message.isNotBlank()) Text(message, color = NX.Gold, fontSize = 13.sp)
     }
     NxCard {
         Text(if (en) "Subscription status" else "وضعیت اشتراک", color = NX.Tx, fontWeight = FontWeight.Bold)
