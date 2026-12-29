@@ -97,7 +97,7 @@ fun HomeActions() {
     ExitInfo()
     AdPopup()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { page = "tools" }, modifier = Modifier.weight(1f)) { Text("🧰 ابزارها", color = NX.Tx) }
+        
     }
     if (page.isNotEmpty()) Dialog(onDismissRequest = { page = "" }) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -119,7 +119,7 @@ fun AccentCard() {
     val c = NX.Blue
     var custom by rememberSaveable { mutableStateOf(false) }
     NxCard {
-        Text("رنگ برنامه", color = c)
+        Text(tr("رنگ برنامه", "App color"), color = c)
         PALETTE.chunked(6).forEach { row ->
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                 row.forEach { v ->
@@ -129,13 +129,13 @@ fun AccentCard() {
                 }
             }
         }
-        TextButton(onClick = { custom = !custom }) { Text("رنگ کاملاً دلخواه", color = NX.Sub) }
+        TextButton(onClick = { custom = !custom }) { Text(tr("رنگ کاملاً دلخواه", "Custom color"), color = NX.Sub) }
         if (custom) {
             Slider(value = c.red, onValueChange = { saveAccent(ctx, Color(it, c.green, c.blue)) })
             Slider(value = c.green, onValueChange = { saveAccent(ctx, Color(c.red, it, c.blue)) })
             Slider(value = c.blue, onValueChange = { saveAccent(ctx, Color(c.red, c.green, it)) })
         }
-        TextButton(onClick = { saveAccent(ctx, null) }) { Text("رنگ پیش‌فرض", color = NX.Sub) }
+        TextButton(onClick = { saveAccent(ctx, null) }) { Text(tr("رنگ پیش‌فرض", "Default color"), color = NX.Sub) }
     }
 }
 
@@ -147,7 +147,7 @@ fun ExitInfo() {
     val code = exit.first
     if (code.length != 2) return
     val flag = code.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
-    val name = java.util.Locale("", code).getDisplayCountry(java.util.Locale("fa"))
+    val name = java.util.Locale("", code).getDisplayCountry(java.util.Locale(if (Prefs.getString(LocalContext.current, "lang", "fa") == "en") "en" else "fa"))
     NxCard { Text("$flag  $name\nIP: ${exit.second}", color = NX.Tx, fontSize = 16.sp) }
 }
 
@@ -176,12 +176,12 @@ fun AdPopup() {
         onDismissRequest = { ad = null },
         title = { Text("📢 NEXORA") },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = { ad = null }) { Text("✕ بستن") } },
+        confirmButton = { TextButton(onClick = { ad = null }) { Text(tr("✕ بستن", "✕ Close")) } },
         dismissButton = {
             if (url.startsWith("https://")) TextButton(onClick = {
                 try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) {}
                 ad = null
-            }) { Text("مشاهده") }
+            }) { Text(tr("مشاهده", "Open")) }
         }
     )
 }
@@ -205,7 +205,7 @@ fun NexoraGate(content: @Composable () -> Unit) {
             scope.launch {
                 busy = true
                 val error = Control.activateDevice(ctx, code)
-                if (error == null) ready = true
+                if (error == null) { Prefs.putString(ctx, "lang", if (en) "en" else "fa"); ready = true }
                 else message = if (error == "network") (if (en) "Server unreachable." else "ارتباط با سرور برقرار نشد.")
                     else (if (en) "Activation failed: $error" else "فعال‌سازی ناموفق: $error")
                 busy = false
@@ -223,4 +223,59 @@ fun NexoraGate(content: @Composable () -> Unit) {
         TextButton(onClick = { en = !en }) { Text(if (en) "فارسی" else "English", color = NX.Sub) }
         Text(message, color = NX.Premium, fontSize = 13.sp)
     }
+}
+
+object NxLang { var en by mutableStateOf(false) }
+fun tr(fa: String, en: String) = if (NxLang.en) en else fa
+
+private fun isEn(ctx: Context) = Prefs.getString(ctx, "lang", "fa") == "en"
+
+@Composable
+fun UpdateCard() {
+    val ctx = LocalContext.current
+    val en = isEn(ctx)
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty() }
+    NxCard {
+        Text((if (en) "Version " else "نسخه ") + version, color = NX.Tx)
+        Button(onClick = {
+            scope.launch {
+                busy = true; link = ""
+                val info = Control.check(ctx)
+                val offer = Control.updateOffer(ctx)
+                message = when {
+                    offer != null -> { link = offer.second; (if (en) "New version available: " else "نسخه جدید موجود است: ") + offer.first }
+                    info == null -> if (en) "Could not check. Try again." else "بررسی انجام نشد. دوباره تلاش کنید."
+                    else -> if (en) "✓ Your app is up to date." else "✓ برنامه شما به‌روز است."
+                }
+                busy = false
+            }
+        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Check for update" else "بررسی به‌روزرسانی") }
+        if (message.isNotEmpty()) Text(message, color = NX.Sub, fontSize = 13.sp)
+        if (link.isNotEmpty()) OutlinedButton(onClick = {
+            try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))) } catch (_: Exception) {}
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Download" else "دانلود", color = NX.Tx) }
+    }
+}
+
+@Composable
+fun MadeBy() {
+    Text(if (isEn(LocalContext.current)) "Made with love by Saman🤍" else "ساخته شده با عشق توسط Saman🤍",
+        color = NX.Sub, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(16.dp))
+}
+
+@Composable
+fun NxLegal(privacy: Boolean) {
+    val en = isEn(LocalContext.current)
+    val text = if (privacy) {
+        if (en) "We store your Telegram ID and name, device model, an installation ID, a hash of your activation code and your support messages. The app may send diagnostic data such as its version. While connected, traffic passes through the VPN server, whose operator can see connection metadata. The app contacts Cloudflare to show your exit IP and country. Ads from NEXORA may be shown. To delete your data, open a support ticket in the bot."
+        else "شناسه و نام تلگرام، مدل دستگاه، شناسه نصب، هش کد فعال‌سازی و پیام‌های پشتیبانی شما ذخیره می‌شود. برنامه ممکن است اطلاعات عیب‌یابی مثل نسخه را بفرستد. هنگام اتصال، ترافیک از سرور VPN رد می‌شود و گرداننده سرور می‌تواند مشخصات اتصال را ببیند. برای نمایش IP و کشور خروجی به Cloudflare وصل می‌شود. ممکن است تبلیغ NEXORA نمایش داده شود. برای حذف داده‌ها در ربات تیکت بزنید."
+    } else {
+        if (en) "Use NEXORA lawfully. Do not use it for abuse, spam or attacks. Keep your activation code private. The free service has no guarantee of speed or availability and may change or stop. Access may be revoked for misuse."
+        else "از NEXORA به‌صورت قانونی استفاده کنید. سوءاستفاده، هرزنامه و حمله ممنوع است. کد فعال‌سازی را خصوصی نگه دارید. سرویس رایگان تضمینی برای سرعت یا در دسترس بودن ندارد و ممکن است تغییر کند یا متوقف شود. در صورت سوءاستفاده دسترسی لغو می‌شود."
+    }
+    NxCard { Text(text, color = NX.Tx, fontSize = 14.sp) }
 }

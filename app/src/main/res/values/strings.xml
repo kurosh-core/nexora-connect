@@ -3,7 +3,7 @@
     <string name="app_name">NEXORA Connect</string>
     <string name="tagline">CONNECT THE FUTURE.</string>
     <string name="nav_home">Home</string>
-    <string name="nav_configs">Configs</string>
+    <string name="nav_configs">servers</string>
     <string name="nav_speed">Speed</string>
     <string name="nav_settings">Settings</string>
     <string name="status_not_configured">NOT CONFIGURED</string>

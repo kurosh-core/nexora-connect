@@ -36,7 +36,7 @@ private fun flag(code: String): String =
     if (code.length != 2) "" else code.uppercase().map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
 
 private suspend fun io(block: () -> String): String = withContext(Dispatchers.IO) {
-    try { block() } catch (_: Exception) { "ناموفق بود. اتصال اینترنت را بررسی کنید." }
+    try { block() } catch (_: Exception) { tr("ناموفق بود. اتصال اینترنت را بررسی کنید.", "Failed. Check your connection.") }
 }
 
 private fun whereAmI(): String {
@@ -95,7 +95,8 @@ fun ToolsCard() {
     val ctx = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(true) }
+    var open by remember { mutableStateOf(false) }
+    NxLang.en = Prefs.getString(ctx, "lang", "fa") == "en"
     var result by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
@@ -109,48 +110,38 @@ fun ToolsCard() {
     }
 
     NxCard {
-        TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) { Text("🧰 جعبه‌ابزار NEXORA", color = NX.Tx) }
+        TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) { Text(tr("🧰 جعبه‌ابزار NEXORA", "🧰 NEXORA Toolbox"), color = NX.Tx) }
         if (!open) return@NxCard
         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (result.isNotBlank()) Text(result, color = NX.Cyan, fontSize = 14.sp)
 
-        Tool("🌍 IP و کشور من") { run { whereAmI() } }
-        Tool("📶 تست پینگ و نوسان") { run { latency() } }
-        Tool("🚀 تست سرعت (۵ مگابایت)") { run { speed() } }
-        Tool("🧭 تست DNS") { run { "DNS سالم است: " + InetAddress.getByName("example.com").hostAddress } }
-        Tool("📡 وضعیت شبکه") { result = network(ctx) }
-        Tool("📊 مصرف برنامه از زمان روشن شدن گوشی") {
+        Tool(tr("🌍 IP و کشور من", "🌍 My IP and country")) { run { whereAmI() } }
+        Tool(tr("📶 تست پینگ و نوسان", "📶 Ping test")) { run { latency() } }
+        Tool(tr("🚀 تست سرعت (۵ مگابایت)", "🚀 Speed test (5 MB)")) { run { speed() } }
+        Tool(tr("🧭 تست DNS", "🧭 DNS test")) { run { "DNS سالم است: " + InetAddress.getByName("example.com").hostAddress } }
+        Tool(tr("📡 وضعیت شبکه", "📡 Network status")) { result = network(ctx) }
+        Tool(tr("📊 مصرف برنامه از زمان روشن شدن گوشی", "📊 App data since boot")) {
             val uid = android.os.Process.myUid()
             result = "دریافت: %.1f MB\nارسال: %.1f MB".format(TrafficStats.getUidRxBytes(uid) / 1e6, TrafficStats.getUidTxBytes(uid) / 1e6)
         }
-        Tool("📱 اطلاعات دستگاه") { result = "${Build.MANUFACTURER} ${Build.MODEL}\nAndroid ${Build.VERSION.RELEASE}" }
-        Tool("ℹ️ نسخه برنامه") { result = "نسخه " + ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
-        Tool("📋 کپی نتیجه") { if (result.isNotBlank()) copy(ctx, result) }
-        Tool("📥 افزودن کانفیگ از کلیپ‌بورد") {
-            val clip = (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
-            val lines = clip?.getItemAt(0)?.text?.toString().orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
-            val good = lines.mapNotNull { (ConfigParser.parseLink(it) as? ParseResult.Ok)?.p }
-            if (good.isNotEmpty()) ProfileStore.addAll(ctx, good)
-            result = "کانفیگ‌های خوانده‌شده: ${good.size} از ${lines.size}"
-        }
-        Tool("🔢 تعداد کانفیگ‌ها") { result = "کانفیگ‌های ذخیره‌شده: ${ProfileStore.load(ctx).size}" }
-        Tool("🎲 انتخاب تصادفی کانفیگ") {
-            val p = ProfileStore.load(ctx).randomOrNull()
-            if (p != null) ProfileStore.setPreferred(ctx, p.id)
-            result = if (p != null) "یک کانفیگ انتخاب شد." else "کانفیگی ندارید."
-        }
-        Tool("🔒 همیشه‌روشن و قطع اینترنت بدون VPN") { launchSafe(ctx, Intent(Settings.ACTION_VPN_SETTINGS)) }
-        Tool("🔋 تنظیمات باتری") { launchSafe(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-        Tool("📈 تنظیمات مصرف داده") { launchSafe(ctx, Intent(Settings.ACTION_DATA_USAGE_SETTINGS)) }
-        Tool("🛜 تنظیمات Wi-Fi") { launchSafe(ctx, Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        Tool("💡 روشن ماندن صفحه: روشن / خاموش") {
+        Tool(tr("📱 اطلاعات دستگاه", "📱 Device info")) { result = "${Build.MANUFACTURER} ${Build.MODEL}\nAndroid ${Build.VERSION.RELEASE}" }
+        Tool(tr("ℹ️ نسخه برنامه", "ℹ️ App version")) { result = "نسخه " + ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
+        Tool(tr("📋 کپی نتیجه", "📋 Copy result")) { if (result.isNotBlank()) copy(ctx, result) }
+        
+        
+        
+        Tool(tr("🔒 همیشه‌روشن و قطع اینترنت بدون VPN", "🔒 Always-on VPN")) { launchSafe(ctx, Intent(Settings.ACTION_VPN_SETTINGS)) }
+        Tool(tr("🔋 تنظیمات باتری", "🔋 Battery settings")) { launchSafe(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        Tool(tr("📈 تنظیمات مصرف داده", "📈 Data usage settings")) { launchSafe(ctx, Intent(Settings.ACTION_DATA_USAGE_SETTINGS)) }
+        Tool(tr("🛜 تنظیمات Wi-Fi", "🛜 Wi-Fi settings")) { launchSafe(ctx, Intent(Settings.ACTION_WIFI_SETTINGS)) }
+        Tool(tr("💡 روشن ماندن صفحه: روشن / خاموش", "💡 Keep screen on: on / off")) {
             view.keepScreenOn = !view.keepScreenOn
             result = if (view.keepScreenOn) "صفحه روشن می‌ماند." else "حالت عادی صفحه."
         }
-        Tool("📤 اشتراک‌گذاری نتیجه") {
+        Tool(tr("📤 اشتراک‌گذاری نتیجه", "📤 Share result")) {
             launchSafe(ctx, Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, result), "NEXORA"))
         }
-        Tool("🤖 ربات NEXORA") {
+        Tool(tr("🤖 ربات NEXORA", "🤖 NEXORA bot")) {
             scope.launch {
                 val url = Control.storeState(ctx, false)?.botUrl.orEmpty()
                 if (url.isBlank()) result = "اول با کد فعال‌سازی وارد شوید."

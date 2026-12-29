@@ -135,8 +135,8 @@ fun SettingsScreen(page: String, onPage: (String) -> Unit) {
                         "language" -> LanguagePage()
                         "help" -> HelpPage()
                         "account" -> AccountPage()
-                        "privacy" -> LegalPage(listOf(R.string.legal_privacy, R.string.legal_privacy_extra, R.string.legal_privacy_extra2))
-                        "terms" -> LegalPage(listOf(R.string.legal_terms))
+                        "privacy" -> NxLegal(privacy = true)
+                        "terms" -> NxLegal(privacy = false)
                         else -> AboutPage(onPage)
                     }
                 }
@@ -166,7 +166,9 @@ private fun SettingsHome(onOpen: (String) -> Unit) {
         CategoryItem(Icons.Filled.BuildIcon, R.string.cat_logs, R.string.sub_logs) { onOpen("logs") }
         CategoryItem(Icons.Filled.Email, R.string.cat_help, R.string.sub_help) { onOpen("help") }
         CategoryItem(Icons.Filled.Info, R.string.cat_about, R.string.sub_about) { onOpen("about") }
-        AccountCategoryItem { onOpen("account") }
+        ToolsCard()
+        UpdateCard()
+        MadeBy()
     }
 }
 

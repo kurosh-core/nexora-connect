@@ -275,10 +275,7 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                         Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.u2_menu), tint = NX.Tx)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.nav_configs)) },
-                            onClick = { menuOpen = false; onNavigate(1) }
-                        )
+                        
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.u2_nav_stats)) },
                             onClick = { menuOpen = false; onNavigate(2) }
@@ -305,19 +302,7 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val pillShape = RoundedCornerShape(50)
-                        Row(
-                            modifier = Modifier
-                                .clip(pillShape)
-                                .border(1.dp, NX.Premium, pillShape)
-                                .background(NX.Premium.copy(alpha = 0.12f))
-                                
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.Star, contentDescription = null, tint = NX.Premium, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("2.0", color = NX.Premium, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
+                        
                         Spacer(Modifier.width(10.dp))
                         Text(Control.brandText(ctx), color = NX.Tx, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
@@ -614,29 +599,7 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                 }
             }
 
-            // ---------- premium ----------
-            val pShape = RoundedCornerShape(18.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(pShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF2B1F6E), Color(0xFF101C4A), Color(0xFF3A2A8F))))
-                    .border(1.dp, NX.Premium.copy(alpha = 0.6f), pShape)
-                    .padding(16.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = NX.Premium, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.u2_premium_title), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.u2_premium_sub), color = Color(0xFFC9D4F0), fontSize = 13.sp)
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = { openUrl(ctx, Control.telegramUrl(ctx)) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6B4DFF), contentColor = Color.White)
-                ) { Text(stringResource(R.string.u2_premium_buy)) }
-            }
+
             Spacer(Modifier.height(8.dp))
         }
     }
