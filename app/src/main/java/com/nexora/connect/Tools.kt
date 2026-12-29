@@ -95,7 +95,7 @@ fun ToolsCard() {
     val ctx = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(true) }
     var result by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
@@ -155,12 +155,6 @@ fun ToolsCard() {
                 val url = Control.storeState(ctx, false)?.botUrl.orEmpty()
                 if (url.isBlank()) result = "اول با کد فعال‌سازی وارد شوید."
                 else launchSafe(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            }
-        }
-        Text("رنگ سریع برنامه", color = NX.Sub, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0xFF008CFF, 0xFFE53935, 0xFF00C853, 0xFFFFB300, 0xFF8E24AA).forEach { c ->
-                Button(onClick = { saveAccent(ctx, Color(c)) }, colors = ButtonDefaults.buttonColors(containerColor = Color(c)), modifier = Modifier.weight(1f)) {}
             }
         }
     }

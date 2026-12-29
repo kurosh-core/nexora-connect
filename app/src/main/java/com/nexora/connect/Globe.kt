@@ -1,19 +1,9 @@
 package com.nexora.connect
 
-import android.content.Context
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import java.net.URL
 import kotlin.math.*
 import kotlinx.coroutines.Dispatchers
@@ -45,18 +35,10 @@ private val PLACES = mapOf(
     "EE" to (26f to 59f), "BG" to (25f to 43f), "CZ" to (15f to 50f), "UA" to (31f to 49f), "AM" to (45f to 40f)
 )
 
+/** Exit country of the tunnel, empty while disconnected or unknown. */
 @Composable
-fun GlobeCard() {
-    val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences("nx_style", Context.MODE_PRIVATE) }
-    var visible by remember { mutableStateOf(prefs.getBoolean("globe", true)) }
-    val vpn by VpnState.flow.collectAsState()
-    val connected = vpn.status == VpnStatus.CONNECTED
+fun rememberExitCountry(connected: Boolean): String {
     var country by remember { mutableStateOf("") }
-    var lon by remember { mutableFloatStateOf(50f) }
-    var lat by remember { mutableFloatStateOf(25f) }
-
-    // After connecting, look up the exit country and turn the globe to it.
     LaunchedEffect(connected) {
         country = ""
         if (!connected) return@LaunchedEffect
@@ -69,57 +51,36 @@ fun GlobeCard() {
                     .firstOrNull { it.startsWith("loc=") }?.substringAfter("=").orEmpty()
             } catch (_: Exception) { "" }
         }
-        PLACES[country]?.let { lon = it.first; lat = it.second.coerceIn(-45f, 45f) }
     }
-    LaunchedEffect(visible, connected) {
-        while (visible && !connected) { delay(50); lon += 0.4f }
-    }
+    return country
+}
 
-    NxCard {
-        TextButton(onClick = { visible = !visible; prefs.edit().putBoolean("globe", visible).apply() }) {
-            Text(if (visible) "🌐 پنهان کردن کره زمین" else "🌐 نمایش کره زمین", color = NX.Tx)
+/** Continents on the home globe. The exit country is placed above the connect button so it stays visible. */
+fun DrawScope.drawEarth(cx: Float, cy: Float, r: Float, spin: Float, country: String) {
+    val place = PLACES[country]
+    val lon = place?.first ?: spin
+    val lat0 = Math.toRadians(if (place != null) place.second - 50.0 else 15.0)
+    fun project(p: Pair<Float, Float>): Pair<Offset, Boolean> {
+        val dl = Math.toRadians((p.first - lon).toDouble())
+        val phi = Math.toRadians(p.second.toDouble())
+        var x = cos(phi) * sin(dl)
+        var y = cos(lat0) * sin(phi) - sin(lat0) * cos(phi) * cos(dl)
+        val front = sin(lat0) * sin(phi) + cos(lat0) * cos(phi) * cos(dl) >= 0
+        if (!front) { val d = max(hypot(x, y), 1e-6); x /= d; y /= d }
+        return Offset(cx + (x * r).toFloat(), cy - (y * r).toFloat()) to front
+    }
+    LAND.forEach { shape ->
+        val points = shape.map { project(it) }
+        if (points.any { it.second }) {
+            val path = Path()
+            points.forEachIndexed { i, q -> if (i == 0) path.moveTo(q.first.x, q.first.y) else path.lineTo(q.first.x, q.first.y) }
+            path.close()
+            drawPath(path, Color(0x553DDC97))
         }
-        if (!visible) return@NxCard
-        val accent = NX.Cyan
-        Canvas(Modifier.fillMaxWidth().height(260.dp).pointerInput(Unit) {
-            detectDragGestures { change, drag ->
-                change.consume()
-                lon -= drag.x * 0.3f
-                lat = (lat + drag.y * 0.3f).coerceIn(-70f, 70f)
-            }
-        }) {
-            val r = size.minDimension / 2f * 0.95f
-            val lat0 = Math.toRadians(lat.toDouble())
-            // Orthographic projection; hidden points are pushed to the rim.
-            fun project(p: Pair<Float, Float>): Pair<Offset, Boolean> {
-                val dl = Math.toRadians((p.first - lon).toDouble())
-                val phi = Math.toRadians(p.second.toDouble())
-                var x = cos(phi) * sin(dl)
-                var y = cos(lat0) * sin(phi) - sin(lat0) * cos(phi) * cos(dl)
-                val front = sin(lat0) * sin(phi) + cos(lat0) * cos(phi) * cos(dl) >= 0
-                if (!front) { val d = max(hypot(x, y), 1e-6); x /= d; y /= d }
-                return Offset(center.x + (x * r).toFloat(), center.y - (y * r).toFloat()) to front
-            }
-            drawCircle(Brush.radialGradient(listOf(Color(0xFF1565C0), Color(0xFF061A40)), center = Offset(center.x - r / 3, center.y - r / 3), radius = r * 1.6f), r)
-            LAND.forEach { shape ->
-                val points = shape.map { project(it) }
-                if (points.any { it.second }) {
-                    val path = Path()
-                    points.forEachIndexed { i, q -> if (i == 0) path.moveTo(q.first.x, q.first.y) else path.lineTo(q.first.x, q.first.y) }
-                    path.close()
-                    drawPath(path, Color(0xFF2E7D4F))
-                    drawPath(path, Color(0xFF81C784), style = Stroke(1.5f))
-                }
-            }
-            drawCircle(accent.copy(alpha = 0.6f), r, style = Stroke(4f))
-            PLACES[country]?.let { place ->
-                val (at, front) = project(place)
-                if (front) {
-                    drawCircle(Color(0x66FF1744), 26f, at)
-                    drawCircle(Color(0xFFFF1744), 10f, at)
-                }
-            }
-        }
-        if (connected) Text(if (country.isBlank()) "در حال تشخیص کشور…" else "کشور خروجی: $country", color = NX.Cyan)
+    }
+    if (place != null) {
+        val at = project(place).first
+        drawCircle(Color(0x66FF1744), r * 0.11f, at)
+        drawCircle(Color(0xFFFF1744), r * 0.045f, at)
     }
 }

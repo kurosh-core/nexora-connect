@@ -409,9 +409,7 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                 Text(stringResource(R.string.u2_sub_on, st.profileName), color = NX.Sub, fontSize = 13.sp, textAlign = TextAlign.Center)
             }
 
-            GlobeCard()
-            ActivateCard()
-            ToolsCard()
+            HomeActions()
             if (st.errorDetail.contains("no valid outbound")) {
                 Text("این لینک سرور پشتیبانی نمی‌شود (مثلاً رمزنگاری ندارد). از لینک TLS یا REALITY استفاده کنید.", color = NX.Premium, fontSize = 13.sp)
             }
@@ -543,7 +541,7 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
             }
 
             // ---------- selected server ----------
-            NxCard(onClick = { onNavigate(1) }) {
+            if (!AppStyle.vpnMode) NxCard(onClick = { onNavigate(1) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (selGeo != null && selGeo.code.isNotEmpty()) {
                         FlagBadge(selGeo.code, selGeo.flag, 32)

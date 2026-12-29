@@ -168,7 +168,7 @@ fun NexoraApp() {
                 holder.SaveableStateProvider(tab) {
                     when (tab) {
                         0 -> HomeScreen(onNavigate = { selected = it })
-                        1 -> ConfigScreen()
+                        1 -> if (AppStyle.vpnMode) HomeScreen(onNavigate = { selected = it }) else ConfigScreen()
                         2 -> StatsScreen()
                         else -> SettingsScreen(settingsPage) { settingsPage = it }
                     }
@@ -177,6 +177,7 @@ fun NexoraApp() {
         }
         NavigationBar(containerColor = NX.Navy) {
             tabs.forEachIndexed { index, tab ->
+                if (index == 1 && AppStyle.vpnMode) return@forEachIndexed
                 NavigationBarItem(
                     selected = selected == index,
                     onClick = {

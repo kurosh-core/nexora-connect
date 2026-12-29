@@ -1,7 +1,16 @@
 package com.nexora.connect
 
 import android.content.Context
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -21,7 +30,7 @@ import kotlinx.coroutines.launch
 fun ActivateCard() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var open by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(true) }
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -58,6 +67,7 @@ private fun prefs(ctx: Context) = ctx.getSharedPreferences("nx_style", Context.M
 
 fun loadAccent(ctx: Context) {
     val p = prefs(ctx)
+    AppStyle.vpnMode = p.getBoolean("vpn_mode", false)
     NX.accent = if (p.contains("accent")) Color(p.getInt("accent", 0)) else null
 }
 
@@ -68,16 +78,64 @@ fun saveAccent(ctx: Context, color: Color?) {
     e.apply()
 }
 
-/** Free choice of the app accent colour. */
+object AppStyle {
+    /** VPN mode hides configs and looks like a standalone VPN. */
+    var vpnMode by mutableStateOf(false)
+}
+
+@Composable
+fun HomeActions() {
+    var page by rememberSaveable { mutableStateOf("") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { page = "code" }, modifier = Modifier.weight(1f)) { Text("🔑 کد فعال‌سازی", color = NX.Tx) }
+        OutlinedButton(onClick = { page = "tools" }, modifier = Modifier.weight(1f)) { Text("🧰 ابزارها", color = NX.Tx) }
+    }
+    if (page.isNotEmpty()) Dialog(onDismissRequest = { page = "" }) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (page == "code") ActivateCard() else ToolsCard()
+        }
+    }
+}
+
+private val PALETTE = listOf(
+    0xFF008CFF, 0xFF00B8D4, 0xFF00BFA5, 0xFF00C853, 0xFF64DD17, 0xFFAEEA00,
+    0xFFFFD600, 0xFFFFAB00, 0xFFFF6D00, 0xFFFF3D00, 0xFFE53935, 0xFFD50000,
+    0xFFFF4081, 0xFFC51162, 0xFFD500F9, 0xFF8E24AA, 0xFF651FFF, 0xFF304FFE,
+    0xFF2962FF, 0xFF40C4FF, 0xFF1DE9B6, 0xFFBCAAA4, 0xFF90A4AE, 0xFFE0B34A
+)
+
 @Composable
 fun AccentCard() {
     val ctx = LocalContext.current
     val c = NX.Blue
+    var custom by rememberSaveable { mutableStateOf(false) }
     NxCard {
-        Text("رنگ دلخواه برنامه", color = c)
-        Slider(value = c.red, onValueChange = { saveAccent(ctx, Color(it, c.green, c.blue)) })
-        Slider(value = c.green, onValueChange = { saveAccent(ctx, Color(c.red, it, c.blue)) })
-        Slider(value = c.blue, onValueChange = { saveAccent(ctx, Color(c.red, c.green, it)) })
+        Text("نوع برنامه", color = NX.Tx)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(false to "کلاینت", true to "VPN").forEach { (vpn, label) ->
+                OutlinedButton(onClick = { AppStyle.vpnMode = vpn; prefs(ctx).edit().putBoolean("vpn_mode", vpn).apply() }, modifier = Modifier.weight(1f)) {
+                    Text(if (AppStyle.vpnMode == vpn) "✓ $label" else label, color = NX.Tx)
+                }
+            }
+        }
+    }
+    NxCard {
+        Text("رنگ برنامه", color = c)
+        PALETTE.chunked(6).forEach { row ->
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                row.forEach { v ->
+                    Box(Modifier.size(40.dp).background(Color(v), CircleShape).clickable { saveAccent(ctx, Color(v)) }, contentAlignment = Alignment.Center) {
+                        if (NX.accent == Color(v)) Text("✓", color = Color.White)
+                    }
+                }
+            }
+        }
+        TextButton(onClick = { custom = !custom }) { Text("رنگ کاملاً دلخواه", color = NX.Sub) }
+        if (custom) {
+            Slider(value = c.red, onValueChange = { saveAccent(ctx, Color(it, c.green, c.blue)) })
+            Slider(value = c.green, onValueChange = { saveAccent(ctx, Color(c.red, it, c.blue)) })
+            Slider(value = c.blue, onValueChange = { saveAccent(ctx, Color(c.red, c.green, it)) })
+        }
         TextButton(onClick = { saveAccent(ctx, null) }) { Text("رنگ پیش‌فرض", color = NX.Sub) }
     }
 }

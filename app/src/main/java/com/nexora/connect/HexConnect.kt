@@ -437,6 +437,7 @@ fun GlobeBackdrop(
         Color(0xFF5B8CFF)
     }
 
+    val country = rememberExitCountry(active)
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -494,6 +495,8 @@ fun GlobeBackdrop(
             radius = r,
             center = Offset(cx, cy)
         )
+
+        drawEarth(cx, cy, r, angle, country)
 
         // Projection helper
         val out = FloatArray(3)
