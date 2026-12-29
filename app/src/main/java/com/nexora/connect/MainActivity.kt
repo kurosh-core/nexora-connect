@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
             else -> sysDark
         }
 
+        loadAccent(this)
         setContent { NexoraRoot() }
     }
 

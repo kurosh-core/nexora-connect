@@ -356,6 +356,21 @@ fun ConfigScreen() {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = {
+                    // Same server under a different name counts as a duplicate; the selected one is kept.
+                    ProfileStore.load(ctx).sortedByDescending { it.preferred }.groupBy { it.raw.substringBefore('#') }
+                        .values.forEach { same -> same.drop(1).forEach { ProfileStore.delete(ctx, it.id) } }
+                    reload()
+                }, enabled = !locked, modifier = Modifier.weight(1f)) { Text("🧹 حذف تکراری‌ها") }
+                OutlinedButton(onClick = {
+                    profiles.filter { it.latency?.state == "ok" }.minByOrNull { it.latency?.avgMs ?: Int.MAX_VALUE }
+                        ?.let { ProfileStore.setPreferred(ctx, it.id) }
+                    reload()
+                }, enabled = !locked, modifier = Modifier.weight(1f)) { Text("⚡ انتخاب سریع‌ترین") }
+            }
+        }
+        item {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -409,6 +409,12 @@ fun HomeScreen(onNavigate: (Int) -> Unit) {
                 Text(stringResource(R.string.u2_sub_on, st.profileName), color = NX.Sub, fontSize = 13.sp, textAlign = TextAlign.Center)
             }
 
+            GlobeCard()
+            ActivateCard()
+            ToolsCard()
+            if (st.errorDetail.contains("no valid outbound")) {
+                Text("این لینک سرور پشتیبانی نمی‌شود (مثلاً رمزنگاری ندارد). از لینک TLS یا REALITY استفاده کنید.", color = NX.Premium, fontSize = 13.sp)
+            }
             if (st.status == VpnStatus.ERROR && st.errorKey.isNotEmpty()) {
                 Note(
                     errText(st.errorKey) + (if (st.errorDetail.isNotBlank()) "\n(" + st.errorDetail + ")" else ""),

@@ -247,35 +247,6 @@ private fun AccountPage() {
     fun refresh() { scope.launch { busy = true; sub = Control.subscriptionState(ctx); busy = false } }
     LaunchedEffect(Unit) { refresh() }
     NxCard {
-        var longCode by rememberSaveable { mutableStateOf("") }
-        Text(if (en) "Get your code from the NEXORA bot." else "کد را از ربات NEXORA بگیرید.", color = NX.Sub, fontSize = 12.sp)
-        OutlinedTextField(value = longCode, onValueChange = { v -> longCode = v.uppercase().filter { it.isLetterOrDigit() }.take(15) }, label = { Text(if (en) "Enter code" else "کد را وارد کنید") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(onClick = {
-            scope.launch {
-                busy = true
-                val error = Control.activateDevice(ctx, longCode)
-                message = when (error) {
-                    null -> {
-                        longCode = ""
-                        val parsed = Control.testNode(ctx)?.let { ConfigParser.parseLink(it) }
-                        if (parsed is ParseResult.Ok) {
-                            ProfileStore.addAll(ctx, listOf(parsed.p))
-                            ProfileStore.load(ctx).firstOrNull { it.raw == parsed.p.raw }?.let { ProfileStore.setPreferred(ctx, it.id) }
-                            if (en) "Activated. Go to Home and connect." else "فعال شد. به خانه بروید و اتصال را بزنید."
-                        } else if (en) "Activated, but no server is set yet." else "فعال شد، ولی هنوز سروری تنظیم نشده است."
-                    }
-                    "device_limit" -> if (en) "Device limit reached. Remove one in the bot." else "سقف دستگاه پر است. از ربات یکی را حذف کنید."
-                    "no_subscription" -> if (en) "No active subscription." else "اشتراک فعالی ندارید."
-                    "network" -> if (en) "Server unreachable." else "ارتباط با سرور برقرار نشد."
-                    else -> if (en) "Activation failed. Check the code." else "فعال‌سازی ناموفق بود. کد را بررسی کنید."
-                }
-                sub = Control.subscriptionState(ctx)
-                busy = false
-            }
-        }, enabled = !busy && longCode.length == 15, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Activate device" else "فعال‌سازی دستگاه") }
-        if (message.isNotBlank()) Text(message, color = NX.Gold, fontSize = 13.sp)
-    }
-    NxCard {
         Text(if (en) "Subscription status" else "وضعیت اشتراک", color = NX.Tx, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         if (busy) Text("…", color = NX.Sub)
@@ -314,6 +285,7 @@ private fun CategoryItem(icon: ImageVector, titleRes: Int, subRes: Int, onClick:
 @Composable
 private fun AppearancePage() {
     val ctx = LocalContext.current
+    AccentCard()
     Note(stringResource(R.string.th_note), NX.Gold)
     NxCard {
         ChoiceRow(
