@@ -106,6 +106,15 @@ fun HomeActions() {
     }
     ExitInfo()
     AdPopup()
+    val tunnel by VpnState.flow.collectAsState()
+    // After the first successful connection, open the channel once.
+    LaunchedEffect(tunnel.status) {
+        if (tunnel.status == VpnStatus.CONNECTED && Prefs.getString(ctx, "tg_connected", "") != "1") {
+            kotlinx.coroutines.delay(2500)
+            Prefs.putString(ctx, "tg_connected", "1")
+            openLink(ctx, NX_CHANNEL_URL)
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         
     }
@@ -232,13 +241,7 @@ fun NexoraGate(content: @Composable () -> Unit) {
         // An unreachable server never locks the user out.
         if (token != null) member = getJson("/app/member", token)?.optBoolean("member", true) ?: true
     }
-    // Telegram opens by itself on the very first start and whenever the user has left the channel.
-    LaunchedEffect(Unit) {
-        if (!ready && Prefs.getString(ctx, "tg_opened", "") != "1") {
-            Prefs.putString(ctx, "tg_opened", "1")
-            openLink(ctx, NX_CHANNEL_URL)
-        }
-    }
+    // Telegram opens by itself when the user has left the channel.
     LaunchedEffect(member) {
         if (!member) {
             openLink(ctx, NX_CHANNEL_URL)
