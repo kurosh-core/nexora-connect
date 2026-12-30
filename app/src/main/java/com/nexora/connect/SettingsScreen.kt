@@ -166,8 +166,8 @@ private fun SettingsHome(onOpen: (String) -> Unit) {
         CategoryItem(Icons.Filled.BuildIcon, R.string.cat_logs, R.string.sub_logs) { onOpen("logs") }
         CategoryItem(Icons.Filled.Email, R.string.cat_help, R.string.sub_help) { onOpen("help") }
         CategoryItem(Icons.Filled.Info, R.string.cat_about, R.string.sub_about) { onOpen("about") }
-        ToolsCard()
-        UpdateCard()
+        EngineCard()
+        GuideCard()
         MadeBy()
     }
 }
@@ -614,6 +614,7 @@ private fun LegalPage(textRes: List<Int>) {
 
 @Composable
 private fun AboutPage(onOpen: (String) -> Unit) {
+    UpdateCard()
     val ctx = LocalContext.current
     val failMsg = stringResource(R.string.h_open_fail)
     val open: (String) -> Unit = { url ->

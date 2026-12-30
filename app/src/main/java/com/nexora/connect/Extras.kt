@@ -186,42 +186,108 @@ fun AdPopup() {
     )
 }
 
-/** The app opens only after activation with a code from the bot. */
+private const val BOT_API = "https://nexorabot.saman431506.workers.dev"
+private const val CHANNEL_URL = "https://t.me/NEXORAConnect1"
+
+private fun openLink(ctx: Context, url: String) {
+    try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) {}
+}
+
+private suspend fun getJson(path: String, token: String? = null): org.json.JSONObject? =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val c = java.net.URL(BOT_API + path).openConnection()
+            c.connectTimeout = 7000; c.readTimeout = 7000
+            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            org.json.JSONObject(c.getInputStream().bufferedReader().use { it.readText() })
+        } catch (_: Exception) { null }
+    }
+
+/** First run: tutorial and rules, then the code. Afterwards the channel membership is checked on each start. */
 @Composable
 fun NexoraGate(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var ready by remember { mutableStateOf(SecureStore.load(ctx, "account_token") != null) }
-    if (ready) { content(); return }
-    var en by rememberSaveable { mutableStateOf(java.util.Locale.getDefault().language != "fa") }
+    var member by remember { mutableStateOf(true) }
+    var recheck by remember { mutableIntStateOf(0) }
+    var en by rememberSaveable { mutableStateOf(Prefs.getString(ctx, "lang", "fa") == "en") }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(NX.Bg).padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("NEXORA", color = NX.Cyan, fontSize = 36.sp)
-        Text(if (en) "Enter your 15-character code" else "کد ۱۵ کاراکتری را وارد کنید", color = NX.Tx)
-        OutlinedTextField(value = code, onValueChange = { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(15) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(onClick = {
-            scope.launch {
-                busy = true
-                val error = Control.activateDevice(ctx, code)
-                if (error == null) { Prefs.putString(ctx, "lang", if (en) "en" else "fa"); ready = true }
-                else message = if (error == "network") (if (en) "Server unreachable." else "ارتباط با سرور برقرار نشد.")
-                    else (if (en) "Activation failed: $error" else "فعال‌سازی ناموفق: $error")
-                busy = false
+
+    LaunchedEffect(ready, recheck) {
+        val token = if (ready) SecureStore.load(ctx, "account_token") else null
+        // An unreachable server never locks the user out.
+        if (token != null) member = getJson("/app/member", token)?.optBoolean("member", true) ?: true
+    }
+    if (ready && member) { content(); return }
+
+    fun t(fa: String, english: String) = if (en) english else fa
+    Column(Modifier.fillMaxSize().background(NX.Bg).verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("NEXORA", color = NX.Cyan, fontSize = 34.sp)
+        if (ready) {
+            Text(t("NEXORA رایگان است. برای حمایت از ما عضو کانال شوید.", "NEXORA is free. Please join our channel to support us."), color = NX.Tx)
+            Button(onClick = { openLink(ctx, CHANNEL_URL) }, modifier = Modifier.fillMaxWidth()) { Text(t("📣 عضویت در کانال", "📣 Join channel")) }
+            OutlinedButton(onClick = { recheck++ }, modifier = Modifier.fillMaxWidth()) { Text(t("✅ عضو شدم، بررسی کن", "✅ I joined, check"), color = NX.Tx) }
+        } else if (step == 0) {
+            NxCard {
+                Text(t("آموزش سریع\n۱. در کانال ما عضو شوید.\n۲. از ربات رسمی کد رایگان بگیرید.\n۳. کد ۱۵ کاراکتری را وارد کنید.\n۴. دکمه اتصال را بزنید و مجوز VPN بدهید.",
+                    "Quick start\n1. Join our channel.\n2. Get a free code from the official bot.\n3. Enter the 15-character code.\n4. Tap connect and allow VPN."), color = NX.Tx, fontSize = 14.sp)
             }
-        }, enabled = !busy && code.length == 15, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Enter" else "ورود") }
-        OutlinedButton(onClick = {
-            scope.launch {
-                val url = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    try { org.json.JSONObject(java.net.URL("https://nexorabot.saman431506.workers.dev/app/ad").readText()).optString("bot") } catch (_: Exception) { "" }
+            NxLegal(privacy = false)
+            Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text(t("قوانین را می‌پذیرم", "I accept the rules")) }
+        } else {
+            OutlinedButton(onClick = { openLink(ctx, CHANNEL_URL) }, modifier = Modifier.fillMaxWidth()) { Text(t("۱. عضویت در کانال", "1. Join the channel"), color = NX.Tx) }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    val bot = getJson("/app/ad")?.optString("bot").orEmpty()
+                    if (bot.startsWith("https://")) openLink(ctx, bot) else message = t("ربات در دسترس نیست؛ ربات را از کانال باز کنید.", "Bot unavailable; open it from the channel.")
                 }
-                if (url.startsWith("https://")) try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) { message = url }
-                else message = if (en) "Server unreachable." else "ارتباط با سرور برقرار نشد."
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (en) "Get a free code from the bot" else "دریافت کد رایگان از ربات", color = NX.Tx) }
-        TextButton(onClick = { en = !en }) { Text(if (en) "فارسی" else "English", color = NX.Sub) }
-        Text(message, color = NX.Premium, fontSize = 13.sp)
+            }, modifier = Modifier.fillMaxWidth()) { Text(t("۲. دریافت کد رایگان از ربات", "2. Get a free code from the bot"), color = NX.Tx) }
+            OutlinedTextField(value = code, onValueChange = { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(15) },
+                label = { Text(t("۳. کد ۱۵ کاراکتری", "3. 15-character code")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Button(onClick = {
+                scope.launch {
+                    busy = true
+                    when (val error = Control.activateDevice(ctx, code)) {
+                        null -> { Prefs.putString(ctx, "lang", if (en) "en" else "fa"); ready = true }
+                        "network" -> message = t("ارتباط با سرور برقرار نشد.", "Server unreachable.")
+                        "device_limit" -> message = t("سقف دستگاه پر است. از ربات یکی را حذف کنید.", "Device limit reached. Remove one in the bot.")
+                        else -> message = t("فعال‌سازی ناموفق: ", "Activation failed: ") + error
+                    }
+                    busy = false
+                }
+            }, enabled = !busy && code.length == 15, modifier = Modifier.fillMaxWidth()) { Text(t("فعال‌سازی", "Activate")) }
+        }
+        if (message.isNotEmpty()) Text(message, color = NX.Premium, fontSize = 13.sp)
+        TextButton(onClick = { en = !en; Prefs.putString(ctx, "lang", if (en) "en" else "fa") }) { Text(if (en) "فارسی" else "English", color = NX.Sub) }
+    }
+}
+
+@Composable
+private fun Section(title: String, body: @Composable () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    NxCard {
+        TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) { Text(title, color = NX.Tx) }
+        if (open) body()
+    }
+}
+
+@Composable
+fun EngineCard() {
+    val en = isEn(LocalContext.current)
+    Section(if (en) "⚙️ Engine settings" else "⚙️ تنظیمات موتور") { ToolsCard() }
+}
+
+@Composable
+fun GuideCard() {
+    val en = isEn(LocalContext.current)
+    Section(if (en) "📖 Full guide" else "📖 آموزش کامل برنامه") {
+        Text(if (en) "• Activation: get a free code from the bot and enter it.\n• Connect: tap the big button on Home and allow VPN. Tap again to disconnect.\n• After connecting, the exit country and IP appear and the globe marks it.\n• Statistics: see your usage.\n• Settings ▸ Appearance: app colour and theme.\n• Engine settings ▸ Toolbox: ping, speed, DNS and network tests, always-on VPN, battery.\n• About NEXORA: check for updates.\n• Problems: reconnect, switch network, install the latest version, or open a ticket in the bot."
+            else "• فعال‌سازی: از ربات کد رایگان بگیرید و وارد کنید.\n• اتصال: در خانه دکمه بزرگ را بزنید و مجوز VPN بدهید. برای قطع دوباره بزنید.\n• بعد از اتصال، کشور و IP خروجی نمایش داده و روی کره علامت زده می‌شود.\n• آمار: مصرف خود را ببینید.\n• تنظیمات ▸ ظاهر: رنگ و تم برنامه.\n• تنظیمات موتور ▸ جعبه‌ابزار: تست پینگ، سرعت، DNS و شبکه، VPN همیشه‌روشن و باتری.\n• درباره NEXORA: بررسی به‌روزرسانی.\n• مشکل داشتید: دوباره وصل شوید، شبکه را عوض کنید، آخرین نسخه را نصب کنید یا در ربات تیکت بزنید.", color = NX.Tx, fontSize = 14.sp)
     }
 }
 
@@ -274,8 +340,8 @@ fun NxLegal(privacy: Boolean) {
         if (en) "We store your Telegram ID and name, device model, an installation ID, a hash of your activation code and your support messages. The app may send diagnostic data such as its version. While connected, traffic passes through the VPN server, whose operator can see connection metadata. The app contacts Cloudflare to show your exit IP and country. Ads from NEXORA may be shown. To delete your data, open a support ticket in the bot."
         else "شناسه و نام تلگرام، مدل دستگاه، شناسه نصب، هش کد فعال‌سازی و پیام‌های پشتیبانی شما ذخیره می‌شود. برنامه ممکن است اطلاعات عیب‌یابی مثل نسخه را بفرستد. هنگام اتصال، ترافیک از سرور VPN رد می‌شود و گرداننده سرور می‌تواند مشخصات اتصال را ببیند. برای نمایش IP و کشور خروجی به Cloudflare وصل می‌شود. ممکن است تبلیغ NEXORA نمایش داده شود. برای حذف داده‌ها در ربات تیکت بزنید."
     } else {
-        if (en) "Use NEXORA lawfully. Do not use it for abuse, spam or attacks. Keep your activation code private. The free service has no guarantee of speed or availability and may change or stop. Access may be revoked for misuse."
-        else "از NEXORA به‌صورت قانونی استفاده کنید. سوءاستفاده، هرزنامه و حمله ممنوع است. کد فعال‌سازی را خصوصی نگه دارید. سرویس رایگان تضمینی برای سرعت یا در دسترس بودن ندارد و ممکن است تغییر کند یا متوقف شود. در صورت سوءاستفاده دسترسی لغو می‌شود."
+        if (en) "NEXORA is free. Selling this app or access to it is inhumane and forbidden. Install every update quickly so the app keeps working as well as possible during internet restrictions. Use only the official channel and bot.\n\nUse NEXORA lawfully. Do not use it for abuse, spam or attacks. Keep your activation code private. The free service has no guarantee of speed or availability and may change or stop. Access may be revoked for misuse."
+        else "این برنامه رایگان است. فروش برنامه یا دسترسی آن کاری به دور از انسانیت و ممنوع است. هر به‌روزرسانی را سریع نصب کنید تا برنامه در شرایط محدودیت اینترنت هم بهترین عملکرد ممکن را داشته باشد. فقط از کانال و ربات رسمی استفاده کنید.\n\nاز NEXORA به‌صورت قانونی استفاده کنید. سوءاستفاده، هرزنامه و حمله ممنوع است. کد فعال‌سازی را خصوصی نگه دارید. سرویس رایگان تضمینی برای سرعت یا در دسترس بودن ندارد و ممکن است تغییر کند یا متوقف شود. در صورت سوءاستفاده دسترسی لغو می‌شود."
     }
     NxCard { Text(text, color = NX.Tx, fontSize = 14.sp) }
 }
