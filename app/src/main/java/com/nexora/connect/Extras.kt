@@ -187,7 +187,7 @@ fun AdPopup() {
 }
 
 private const val BOT_API = "https://nexorabot.saman431506.workers.dev"
-private const val CHANNEL_URL = "https://t.me/NEXORAConnect1"
+private const val NX_CHANNEL_URL = "https://t.me/NEXORAConnect1"
 
 private fun openLink(ctx: Context, url: String) {
     try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) {}
@@ -230,7 +230,7 @@ fun NexoraGate(content: @Composable () -> Unit) {
         Text("NEXORA", color = NX.Cyan, fontSize = 34.sp)
         if (ready) {
             Text(t("NEXORA رایگان است. برای حمایت از ما عضو کانال شوید.", "NEXORA is free. Please join our channel to support us."), color = NX.Tx)
-            Button(onClick = { openLink(ctx, CHANNEL_URL) }, modifier = Modifier.fillMaxWidth()) { Text(t("📣 عضویت در کانال", "📣 Join channel")) }
+            Button(onClick = { openLink(ctx, NX_CHANNEL_URL) }, modifier = Modifier.fillMaxWidth()) { Text(t("📣 عضویت در کانال", "📣 Join channel")) }
             OutlinedButton(onClick = { recheck++ }, modifier = Modifier.fillMaxWidth()) { Text(t("✅ عضو شدم، بررسی کن", "✅ I joined, check"), color = NX.Tx) }
         } else if (step == 0) {
             NxCard {
@@ -240,7 +240,7 @@ fun NexoraGate(content: @Composable () -> Unit) {
             NxLegal(privacy = false)
             Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text(t("قوانین را می‌پذیرم", "I accept the rules")) }
         } else {
-            OutlinedButton(onClick = { openLink(ctx, CHANNEL_URL) }, modifier = Modifier.fillMaxWidth()) { Text(t("۱. عضویت در کانال", "1. Join the channel"), color = NX.Tx) }
+            OutlinedButton(onClick = { openLink(ctx, NX_CHANNEL_URL) }, modifier = Modifier.fillMaxWidth()) { Text(t("۱. عضویت در کانال", "1. Join the channel"), color = NX.Tx) }
             OutlinedButton(onClick = {
                 scope.launch {
                     val bot = getJson("/app/ad")?.optString("bot").orEmpty()
