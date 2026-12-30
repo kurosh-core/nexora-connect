@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.nexora.connect"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 34
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "2.0.0"

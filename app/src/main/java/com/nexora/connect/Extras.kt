@@ -1,5 +1,15 @@
 package com.nexora.connect
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -222,33 +232,48 @@ fun NexoraGate(content: @Composable () -> Unit) {
         // An unreachable server never locks the user out.
         if (token != null) member = getJson("/app/member", token)?.optBoolean("member", true) ?: true
     }
+    // Telegram opens by itself on the very first start and whenever the user has left the channel.
+    LaunchedEffect(Unit) {
+        if (!ready && Prefs.getString(ctx, "tg_opened", "") != "1") {
+            Prefs.putString(ctx, "tg_opened", "1")
+            openLink(ctx, NX_CHANNEL_URL)
+        }
+    }
+    LaunchedEffect(member) {
+        if (!member) {
+            openLink(ctx, NX_CHANNEL_URL)
+            while (true) { kotlinx.coroutines.delay(4000); recheck++ }
+        }
+    }
     if (ready && member) { content(); return }
 
     fun t(fa: String, english: String) = if (en) english else fa
+    val blue = ButtonDefaults.buttonColors(containerColor = NX.Blue, contentColor = Color.White,
+        disabledContainerColor = NX.Blue.copy(alpha = 0.3f), disabledContentColor = Color.White.copy(alpha = 0.6f))
+    CompositionLocalProvider(LocalLayoutDirection provides if (en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
     Column(Modifier.fillMaxSize().background(NX.Bg).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("NEXORA", color = NX.Cyan, fontSize = 34.sp)
         if (ready) {
             Text(t("NEXORA رایگان است. برای حمایت از ما عضو کانال شوید.", "NEXORA is free. Please join our channel to support us."), color = NX.Tx)
-            Button(onClick = { openLink(ctx, NX_CHANNEL_URL) }, modifier = Modifier.fillMaxWidth()) { Text(t("📣 عضویت در کانال", "📣 Join channel")) }
+            Button(onClick = { openLink(ctx, NX_CHANNEL_URL) }, modifier = Modifier.fillMaxWidth(), colors = blue) { Text(t("📣 عضویت در کانال", "📣 Join channel")) }
             OutlinedButton(onClick = { recheck++ }, modifier = Modifier.fillMaxWidth()) { Text(t("✅ عضو شدم، بررسی کن", "✅ I joined, check"), color = NX.Tx) }
         } else if (step == 0) {
             NxCard {
                 Text(t("آموزش سریع\n۱. در کانال ما عضو شوید.\n۲. از ربات رسمی کد رایگان بگیرید.\n۳. کد ۱۵ کاراکتری را وارد کنید.\n۴. دکمه اتصال را بزنید و مجوز VPN بدهید.",
                     "Quick start\n1. Join our channel.\n2. Get a free code from the official bot.\n3. Enter the 15-character code.\n4. Tap connect and allow VPN."), color = NX.Tx, fontSize = 14.sp)
             }
-            NxLegal(privacy = false)
-            Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text(t("قوانین را می‌پذیرم", "I accept the rules")) }
+            NxLegal(privacy = false, english = en)
+            Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth(), colors = blue) { Text(t("قوانین را می‌پذیرم", "I accept the rules")) }
         } else {
-            OutlinedButton(onClick = { openLink(ctx, NX_CHANNEL_URL) }, modifier = Modifier.fillMaxWidth()) { Text(t("۱. عضویت در کانال", "1. Join the channel"), color = NX.Tx) }
             OutlinedButton(onClick = {
                 scope.launch {
                     val bot = getJson("/app/ad")?.optString("bot").orEmpty()
                     if (bot.startsWith("https://")) openLink(ctx, bot) else message = t("ربات در دسترس نیست؛ ربات را از کانال باز کنید.", "Bot unavailable; open it from the channel.")
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text(t("۲. دریافت کد رایگان از ربات", "2. Get a free code from the bot"), color = NX.Tx) }
+            }, modifier = Modifier.fillMaxWidth()) { Text(t("۱. دریافت کد رایگان از ربات", "1. Get a free code from the bot"), color = NX.Tx) }
             OutlinedTextField(value = code, onValueChange = { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(15) },
-                label = { Text(t("۳. کد ۱۵ کاراکتری", "3. 15-character code")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                label = { Text(t("۲. کد ۱۵ کاراکتری", "2. 15-character code")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(onClick = {
                 scope.launch {
                     busy = true
@@ -260,34 +285,47 @@ fun NexoraGate(content: @Composable () -> Unit) {
                     }
                     busy = false
                 }
-            }, enabled = !busy && code.length == 15, modifier = Modifier.fillMaxWidth()) { Text(t("فعال‌سازی", "Activate")) }
+            }, enabled = !busy && code.length == 15, modifier = Modifier.fillMaxWidth(), colors = blue) { Text(t("فعال‌سازی", "Activate")) }
         }
         if (message.isNotEmpty()) Text(message, color = NX.Premium, fontSize = 13.sp)
         TextButton(onClick = { en = !en; Prefs.putString(ctx, "lang", if (en) "en" else "fa") }) { Text(if (en) "فارسی" else "English", color = NX.Sub) }
     }
+    }
 }
 
 @Composable
-private fun Section(title: String, body: @Composable () -> Unit) {
+private fun Section(icon: ImageVector, title: String, subtitle: String, body: @Composable () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    NxCard {
-        TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) { Text(title, color = NX.Tx) }
-        if (open) body()
+    NxCard(onClick = { open = !open }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(NX.Gold.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = NX.Gold)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = NX.Tx, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = NX.Sub, fontSize = 12.sp)
+            }
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = NX.Sub)
+        }
     }
+    if (open) body()
 }
 
 @Composable
 fun EngineCard() {
     val en = isEn(LocalContext.current)
-    Section(if (en) "⚙️ Engine settings" else "⚙️ تنظیمات موتور") { ToolsCard() }
+    Section(Icons.Filled.Build, if (en) "Engine settings" else "تنظیمات موتور", if (en) "Toolbox and network tests" else "جعبه‌ابزار و تست شبکه") { ToolsCard() }
 }
 
 @Composable
 fun GuideCard() {
     val en = isEn(LocalContext.current)
-    Section(if (en) "📖 Full guide" else "📖 آموزش کامل برنامه") {
+    Section(Icons.Filled.Info, if (en) "Full guide" else "آموزش کامل برنامه", if (en) "How to use NEXORA" else "روش کار با برنامه") {
+        NxCard {
         Text(if (en) "• Activation: get a free code from the bot and enter it.\n• Connect: tap the big button on Home and allow VPN. Tap again to disconnect.\n• After connecting, the exit country and IP appear and the globe marks it.\n• Statistics: see your usage.\n• Settings ▸ Appearance: app colour and theme.\n• Engine settings ▸ Toolbox: ping, speed, DNS and network tests, always-on VPN, battery.\n• About NEXORA: check for updates.\n• Problems: reconnect, switch network, install the latest version, or open a ticket in the bot."
             else "• فعال‌سازی: از ربات کد رایگان بگیرید و وارد کنید.\n• اتصال: در خانه دکمه بزرگ را بزنید و مجوز VPN بدهید. برای قطع دوباره بزنید.\n• بعد از اتصال، کشور و IP خروجی نمایش داده و روی کره علامت زده می‌شود.\n• آمار: مصرف خود را ببینید.\n• تنظیمات ▸ ظاهر: رنگ و تم برنامه.\n• تنظیمات موتور ▸ جعبه‌ابزار: تست پینگ، سرعت، DNS و شبکه، VPN همیشه‌روشن و باتری.\n• درباره NEXORA: بررسی به‌روزرسانی.\n• مشکل داشتید: دوباره وصل شوید، شبکه را عوض کنید، آخرین نسخه را نصب کنید یا در ربات تیکت بزنید.", color = NX.Tx, fontSize = 14.sp)
+        }
     }
 }
 
@@ -334,8 +372,8 @@ fun MadeBy() {
 }
 
 @Composable
-fun NxLegal(privacy: Boolean) {
-    val en = isEn(LocalContext.current)
+fun NxLegal(privacy: Boolean, english: Boolean? = null) {
+    val en = english ?: isEn(LocalContext.current)
     val text = if (privacy) {
         if (en) "We store your Telegram ID and name, device model, an installation ID, a hash of your activation code and your support messages. The app may send diagnostic data such as its version. While connected, traffic passes through the VPN server, whose operator can see connection metadata. The app contacts Cloudflare to show your exit IP and country. Ads from NEXORA may be shown. To delete your data, open a support ticket in the bot."
         else "شناسه و نام تلگرام، مدل دستگاه، شناسه نصب، هش کد فعال‌سازی و پیام‌های پشتیبانی شما ذخیره می‌شود. برنامه ممکن است اطلاعات عیب‌یابی مثل نسخه را بفرستد. هنگام اتصال، ترافیک از سرور VPN رد می‌شود و گرداننده سرور می‌تواند مشخصات اتصال را ببیند. برای نمایش IP و کشور خروجی به Cloudflare وصل می‌شود. ممکن است تبلیغ NEXORA نمایش داده شود. برای حذف داده‌ها در ربات تیکت بزنید."
