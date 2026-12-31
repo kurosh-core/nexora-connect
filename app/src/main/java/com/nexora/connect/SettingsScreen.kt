@@ -168,7 +168,8 @@ private fun SettingsHome(onOpen: (String) -> Unit) {
         CategoryItem(Icons.Filled.Info, R.string.cat_about, R.string.sub_about) { onOpen("about") }
         EngineCard()
         GuideCard()
-        MadeBy()
+        LogoutCard()
+    MadeBy()
     }
 }
 

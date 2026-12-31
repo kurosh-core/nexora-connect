@@ -180,6 +180,21 @@ object Control {
         } catch (_: Exception) { "network" }
     }
 
+    /** All servers this account may use; empty when the panel cannot be reached. */
+    suspend fun testNodes(ctx: Context): List<String> = withContext(Dispatchers.IO) {
+        val token = SecureStore.load(ctx, "account_token") ?: return@withContext emptyList<String>()
+        try {
+            val c = URL(ControlConfig.BASE_URL.trimEnd('/') + "/api/v1/connection/config").openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 8000
+            c.setRequestProperty("Authorization", "Bearer $token")
+            if (c.responseCode != 200) { c.disconnect(); return@withContext emptyList<String>() }
+            val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            c.disconnect()
+            val a = json.optJSONArray("links")
+            if (a == null) listOf(json.optString("link")).filter { it.isNotBlank() } else (0 until a.length()).map { a.getString(it) }
+        } catch (_: Exception) { emptyList<String>() }
+    }
+
     fun unlinkTelegramAccount(ctx: Context) {
         val token = SecureStore.load(ctx, "account_token") ?: return
         Thread {

@@ -1,5 +1,6 @@
 package com.nexora.connect
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Build
@@ -97,13 +98,7 @@ object AppStyle {
 fun HomeActions() {
     var page by rememberSaveable { mutableStateOf("") }
     val ctx = LocalContext.current
-    // VPN mode always uses the server sent by the bot.
-    LaunchedEffect(AppStyle.vpnMode) {
-        if (!AppStyle.vpnMode) return@LaunchedEffect
-        val parsed = Control.testNode(ctx)?.let { ConfigParser.parseLink(it) } as? ParseResult.Ok ?: return@LaunchedEffect
-        ProfileStore.addAll(ctx, listOf(parsed.p))
-        ProfileStore.load(ctx).firstOrNull { it.raw == parsed.p.raw }?.let { ProfileStore.setPreferred(ctx, it.id) }
-    }
+    Failover()
     ExitInfo()
     AdPopup()
     val tunnel by VpnState.flow.collectAsState()
@@ -248,13 +243,31 @@ fun NexoraGate(content: @Composable () -> Unit) {
             while (true) { kotlinx.coroutines.delay(4000); recheck++ }
         }
     }
-    if (ready && member) { content(); return }
+    // Servers are ready before the home screen appears, so the first connect has one.
+    var prepared by remember { mutableStateOf(false) }
+    LaunchedEffect(ready) {
+        if (ready) {
+            kotlinx.coroutines.withTimeoutOrNull(14000) { NxServers.refresh(ctx) }
+            prepared = true
+        }
+    }
+    if (ready && member && prepared) { content(); return }
+    if (ready && member) {
+        Column(Modifier.fillMaxSize().background(nxBackground()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("NEXORA", color = NX.Cyan, fontSize = 36.sp)
+            Spacer(Modifier.height(16.dp))
+            androidx.compose.material3.CircularProgressIndicator(color = NX.Blue)
+            Spacer(Modifier.height(12.dp))
+            Text(if (en) "Finding the fastest server…" else "در حال انتخاب سریع‌ترین سرور…", color = NX.Sub)
+        }
+        return
+    }
 
     fun t(fa: String, english: String) = if (en) english else fa
     val blue = ButtonDefaults.buttonColors(containerColor = NX.Blue, contentColor = Color.White,
         disabledContainerColor = NX.Blue.copy(alpha = 0.3f), disabledContentColor = Color.White.copy(alpha = 0.6f))
     CompositionLocalProvider(LocalLayoutDirection provides if (en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
-    Column(Modifier.fillMaxSize().background(NX.Bg).verticalScroll(rememberScrollState()).padding(24.dp),
+    Column(Modifier.fillMaxSize().background(nxBackground()).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("NEXORA", color = NX.Cyan, fontSize = 34.sp)
         if (ready) {
@@ -386,3 +399,6 @@ fun NxLegal(privacy: Boolean, english: Boolean? = null) {
     }
     NxCard { Text(text, color = NX.Tx, fontSize = 14.sp) }
 }
+
+@Composable
+private fun nxBackground() = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(NX.Blue.copy(alpha = 0.28f).compositeOver(NX.Bg), NX.Bg, NX.Bg))
